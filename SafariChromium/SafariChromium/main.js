@@ -26,6 +26,7 @@ const GROUP_COLORS = ['#ff453a', '#ff9f0a', '#ffd60a', '#32d74b', '#64d2ff', '#0
 const SETTINGS_DEFAULTS = {
   theme: 'system',
   searchEngine: 'google',
+  startupTabs: [],
   javascriptEnabled: true,
   ublockEnabled: true,
   cookiesEnabled: true,
@@ -90,6 +91,7 @@ if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme ==
   settings.theme = SETTINGS_DEFAULTS.theme;
 }
 if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) settings.searchEngine = 'google';
+settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (typeof settings.suppressUpdateNotices !== 'boolean') settings.suppressUpdateNotices = false;
 if (settings.cacheEnabled === false) app.commandLine.appendSwitch('disable-http-cache');
@@ -115,11 +117,93 @@ function saveSettings() {
 // ---------- history (normal windows only) ----------
 const historyFile = path.join(app.getPath('userData'), 'history.json');
 let history = [];
-try { history = JSON.parse(fs.readFileSync(historyFile, 'utf8')); } catch (_) { /* first run */ }
+try {
+  const savedHistory = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+  if (!Array.isArray(savedHistory)) throw new Error('History data must be an array.');
+  history = savedHistory.filter((entry) => entry && typeof entry.url === 'string'
+    && /^https?:\/\//i.test(entry.url) && Number.isFinite(entry.time)).slice(-500);
+} catch (err) {
+  if (err.code !== 'ENOENT') console.warn('Could not load browsing history:', err && err.message);
+}
 
 const bookmarksFile = path.join(app.getPath('userData'), 'bookmarks.json');
 let bookmarks = [];
 try { bookmarks = JSON.parse(fs.readFileSync(bookmarksFile, 'utf8')); } catch (_) { /* first run */ }
+
+const DEFAULT_FAVORITES = [
+  { title: 'Google', url: 'https://www.google.com/' },
+  { title: 'YouTube', url: 'https://www.youtube.com/' },
+  { title: 'Reddit', url: 'https://www.reddit.com/' },
+  { title: 'GitHub', url: 'https://github.com/' },
+  { title: 'Xbox Cloud', url: 'https://www.xbox.com/play' },
+  { title: 'GeForce NOW', url: 'https://play.geforcenow.com/' },
+];
+const favoritesFile = path.join(app.getPath('userData'), 'favorites.json');
+
+function normalizeFavoriteURL(value) {
+  let url = String(value || '').trim();
+  if (!url || url.length > 2048) return null;
+  if (!/^https?:\/\//i.test(url)) {
+    if (/^[a-z][a-z\d+.-]*:\/\//i.test(url)) return null;
+    const protocol = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i.test(url) ? 'http' : 'https';
+    url = `${protocol}://${url}`;
+  }
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) return null;
+    return parsed.href;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizeStartupTabs(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(normalizeFavoriteURL).filter(Boolean))];
+}
+
+function normalizeFavorite(value) {
+  if (!value || typeof value !== 'object') return null;
+  const url = normalizeFavoriteURL(value.url);
+  if (!url) return null;
+  const title = String(value.title || '').trim().slice(0, 60) || new URL(url).hostname;
+  return { title, url };
+}
+
+let favorites = DEFAULT_FAVORITES.map((favorite) => ({ ...favorite }));
+try {
+  const storedFavorites = JSON.parse(fs.readFileSync(favoritesFile, 'utf8'));
+  if (!Array.isArray(storedFavorites)) throw new Error('Favorites data must be an array.');
+  const uniqueFavorites = new Map();
+  for (const favorite of storedFavorites) {
+    const normalized = normalizeFavorite(favorite);
+    if (normalized && !uniqueFavorites.has(normalized.url)) uniqueFavorites.set(normalized.url, normalized);
+  }
+  favorites = [...uniqueFavorites.values()];
+} catch (err) {
+  if (err.code !== 'ENOENT') console.warn('Could not load favorites:', err && err.message);
+}
+
+function saveFavorites() {
+  try {
+    fs.mkdirSync(path.dirname(favoritesFile), { recursive: true });
+    fs.writeFileSync(favoritesFile, JSON.stringify(favorites, null, 2));
+    return true;
+  } catch (err) {
+    console.warn('Could not save favorites:', err && err.message);
+    return false;
+  }
+}
+
+function publishFavorites() {
+  for (const browserWindow of windows) {
+    for (const tab of browserWindow.tabs) {
+      if (tab.isStartPage && tab.view && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.send('favorites:updated', favorites);
+      }
+    }
+  }
+}
 
 function saveBookmarks() {
   try {
@@ -154,8 +238,16 @@ function recordHistory(url, title) {
 }
 
 function clearHistory() {
+  const previous = history;
   history = [];
-  try { fs.writeFileSync(historyFile, '[]'); } catch (_) { /* best effort */ }
+  try {
+    fs.writeFileSync(historyFile, '[]');
+    return true;
+  } catch (err) {
+    history = previous;
+    console.warn('Could not clear history:', err && err.message);
+    return false;
+  }
 }
 
 // ---------- privacy ----------
@@ -759,7 +851,7 @@ function createTab(w, url, activateNow = true, userAgent, isPrivate = w.isPrivat
   if (ses !== w.ses) configureSession(ses);
   const tab = {
     id, view: null, title: 'New Tab', url: '', favicon: '', loading: false,
-    groupId: null, lastActivatedAt: Date.now(), hibernated: false, userAgent,
+    groupId: null, isPinned: false, lastActivatedAt: Date.now(), hibernated: false, userAgent,
     isPrivate: !!isPrivate, ses,
   };
   w.tabs.push(tab);
@@ -890,6 +982,21 @@ function exitSplit(w) {
   push(w);
 }
 
+function removeFromSplit(w, tabId) {
+  if (!w.splitTabIds.includes(tabId)) return;
+  const remaining = w.splitTabIds.filter((id) => id !== tabId);
+  if (remaining.length < 2) {
+    if (remaining.length) w.activeId = remaining[0];
+    exitSplit(w);
+    return;
+  }
+  w.splitTabIds = remaining;
+  if (!remaining.includes(w.activeId)) w.activeId = remaining[0];
+  showTabs(w, remaining.map((id) => w.tabs.find((tab) => tab.id === id)).filter(Boolean));
+  focusActiveTab(w);
+  push(w);
+}
+
 function hibernateTab(w, tab) {
   if (!tab || w.displayedTabIds.includes(tab.id) || !tab.view || tab.view.webContents.isCurrentlyAudible()) return false;
   const view = tab.view;
@@ -1008,23 +1115,87 @@ function navigate(w, action, value) {
   }
 }
 
+function pageFilename(tab) {
+  const rawTitle = tab.title || new URL(tab.url).hostname;
+  const name = rawTitle
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+    .replace(/\.(html?|mhtml)$/i, '')
+    .trim()
+    .replace(/[. ]+$/g, '')
+    .slice(0, 100) || 'webpage';
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name) ? `webpage-${name}.html` : `${name}.html`;
+}
+
+async function saveWebPage(w, tabId) {
+  const tab = (tabId && w.tabs.find((item) => item.id === tabId)) || activeTab(w);
+  if (!tab || !tab.view || !/^https?:\/\//i.test(tab.url)) return;
+  let selection;
+  try {
+    selection = await dialog.showSaveDialog(w.win, {
+      title: 'Save Webpage',
+      defaultPath: path.join(app.getPath('downloads'), pageFilename(tab)),
+      filters: [
+        { name: 'Webpage, Complete', extensions: ['html'] },
+        { name: 'Webpage, Single File', extensions: ['mhtml'] },
+      ],
+    });
+  } catch (err) {
+    console.warn('Could not open the webpage save dialog:', err && err.message);
+    if (!w.win.isDestroyed()) {
+      await dialog.showMessageBox(w.win, { type: 'error', title: 'Save Webpage', message: 'Safari could not open the save dialog.' });
+    }
+    return;
+  }
+  if (selection.canceled || !selection.filePath) return;
+
+  const saveType = selection.filterIndex === 1 ? 'MHTML' : 'HTMLComplete';
+  const extension = saveType === 'MHTML' ? '.mhtml' : '.html';
+  const currentExtension = path.extname(selection.filePath);
+  const filePath = currentExtension.toLowerCase() === extension
+    ? selection.filePath
+    : `${currentExtension ? selection.filePath.slice(0, -currentExtension.length) : selection.filePath}${extension}`;
+  try {
+    await tab.view.webContents.savePage(filePath, saveType);
+  } catch (err) {
+    console.warn('Could not save webpage:', err && err.message);
+    if (!w.win.isDestroyed()) {
+      await dialog.showMessageBox(w.win, {
+        type: 'error',
+        title: 'Save Webpage',
+        message: 'Safari could not save this webpage.',
+        detail: err && err.message,
+      });
+    }
+    return;
+  }
+  if (!w.win.isDestroyed()) {
+    await dialog.showMessageBox(w.win, {
+      type: 'info',
+      title: 'Webpage Saved',
+      message: 'The webpage was saved successfully.',
+      detail: filePath,
+    });
+  }
+}
+
 // ---------- tab groups ----------
 // Keeps tabs of the same group next to each other, in first-seen order.
 function regroup(w) {
   const order = [];
   const buckets = new Map();
-  for (const tab of w.tabs) {
+  const pinned = w.tabs.filter((tab) => tab.isPinned);
+  for (const tab of w.tabs.filter((item) => !item.isPinned)) {
     const key = tab.groupId || 0;
     if (!buckets.has(key)) { buckets.set(key, []); order.push(key); }
     buckets.get(key).push(tab);
   }
-  w.tabs = order.flatMap((key) => buckets.get(key));
+  w.tabs = [...pinned, ...order.flatMap((key) => buckets.get(key))];
   w.groups = w.groups.filter((g) => buckets.has(g.id)); // drop empty groups
 }
 
 function moveTab(w, tabId, groupId) {
   const tab = w.tabs.find((t) => t.id === tabId);
-  if (!tab) return;
+  if (!tab || tab.isPinned) return;
   tab.groupId = groupId || null;
   regroup(w);
   push(w);
@@ -1033,7 +1204,7 @@ function moveTab(w, tabId, groupId) {
 function dropTab(w, sourceId, targetId, groupId) {
   const source = w.tabs.find((tab) => tab.id === sourceId);
   const target = w.tabs.find((tab) => tab.id === targetId);
-  if (!source || target === source) return;
+  if (!source || source.isPinned || (target && target.isPinned) || target === source) return;
 
   if (target && target !== source) {
     let destinationGroupId = target.groupId || source.groupId;
@@ -1068,6 +1239,7 @@ function dropTab(w, sourceId, targetId, groupId) {
 }
 
 function newGroup(w, tabId) {
+  if (tabId && w.tabs.find((tab) => tab.id === tabId)?.isPinned) return;
   const group = {
     id: nextGroupId,
     name: `Group ${w.groups.length + 1}`,
@@ -1079,6 +1251,25 @@ function newGroup(w, tabId) {
   else push(w);
 }
 
+function duplicateTab(w, tabId) {
+  const tab = w.tabs.find((item) => item.id === tabId);
+  if (!tab) return;
+  const duplicate = createTab(w, tab.url || HOME_PAGE, false, tab.userAgent, tab.isPrivate);
+  duplicate.isPinned = !!tab.isPinned;
+  duplicate.groupId = duplicate.isPinned ? null : tab.groupId;
+  regroup(w);
+  activate(w, duplicate.id);
+}
+
+function toggleTabPinned(w, tabId) {
+  const tab = w.tabs.find((item) => item.id === tabId);
+  if (!tab) return;
+  tab.isPinned = !tab.isPinned;
+  if (tab.isPinned) tab.groupId = null;
+  regroup(w);
+  push(w);
+}
+
 function renameGroup(w, id, name) {
   const group = w.groups.find((g) => g.id === id);
   const clean = (name || '').trim().slice(0, 40);
@@ -1087,10 +1278,12 @@ function renameGroup(w, id, name) {
 }
 
 let settingsWindow = null;
+let settingsWindowOwner = null;
 let extensionWindow = null;
 let extensionWindowOwner = null;
 
 function openSettings(w) {
+  settingsWindowOwner = w;
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.focus();
     return;
@@ -1113,12 +1306,23 @@ function openSettings(w) {
   settingsWindow.on('closed', () => {
     settingsWindows.delete(settingsWindow);
     settingsWindow = null;
+    settingsWindowOwner = null;
   });
   settingsWindow.loadFile(path.join(__dirname, 'ui', 'settings.html'));
 }
 
 function isSettingsSender(sender) {
   return [...settingsWindows].some((win) => !win.isDestroyed() && win.webContents === sender);
+}
+
+function isStartPageSender(sender) {
+  try {
+    const url = new URL(sender.getURL());
+    return url.protocol === 'file:'
+      && fileURLToPath(url) === path.join(__dirname, 'ui', 'start.html');
+  } catch (_) {
+    return false;
+  }
 }
 
 function isExtensionManagerSender(sender) {
@@ -1383,7 +1587,7 @@ function push(w) {
     theme: settings.theme,
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
-      hibernated: !!t.hibernated, isPrivate: t.isPrivate,
+      hibernated: !!t.hibernated, isPrivate: t.isPrivate, isPinned: !!t.isPinned,
     })),
     splitTabIds: w.splitTabIds,
   };
@@ -1415,6 +1619,89 @@ function tabGroupItems(w) {
       ],
     },
   ];
+}
+
+function showTabContextMenu(w, tabId) {
+  const tab = w.tabs.find((item) => item.id === tabId);
+  if (!tab) return;
+  const splitActive = w.splitTabIds.length >= 2;
+  const inSplit = w.splitTabIds.includes(tab.id);
+  const groups = [
+    {
+      label: 'New Group with This Tab',
+      enabled: !tab.isPinned,
+      click: () => newGroup(w, tab.id),
+    },
+    ...(w.groups.length ? [{ type: 'separator' }] : []),
+    ...(w.groups.length
+      ? w.groups.map((group) => ({
+        label: `${group.name}${group.id === tab.groupId ? ' (current)' : ''}`,
+        enabled: !tab.isPinned,
+        click: () => moveTab(w, tab.id, group.id),
+      }))
+      : [{ label: 'No Existing Groups', enabled: false }]),
+    {
+      label: 'Remove from Group',
+      enabled: !tab.isPinned && !!tab.groupId,
+      click: () => moveTab(w, tab.id, null),
+    },
+  ];
+  const splitItems = [
+    {
+      label: 'Choose Tabs for Split Screen...',
+      click: () => w.win.webContents.send('open-split-picker'),
+    },
+  ];
+  if (splitActive) {
+    splitItems.push({
+      label: inSplit ? 'Remove from Split Screen' : 'Add to Split Screen',
+      click: () => inSplit
+        ? removeFromSplit(w, tab.id)
+        : startSplit(w, [...w.splitTabIds, tab.id]),
+    });
+    splitItems.push({ type: 'separator' }, { label: 'Exit Split Screen', click: () => exitSplit(w) });
+  } else if (w.activeId !== tab.id) {
+    splitItems.push({
+      label: 'Split with Active Tab',
+      click: () => startSplit(w, [w.activeId, tab.id]),
+    });
+  }
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: tab.view && tab.view.webContents.isAudioMuted() ? 'Unmute Tab' : 'Mute Tab',
+      enabled: !!tab.view,
+      click: () => {
+        if (!tab.view) return;
+        tab.view.webContents.setAudioMuted(!tab.view.webContents.isAudioMuted());
+        push(w);
+      },
+    },
+    { label: 'Duplicate Tab', click: () => duplicateTab(w, tab.id) },
+    { type: 'separator' },
+    {
+      label: tab.isPinned ? 'Unpin Tab' : 'Pin Tab',
+      click: () => toggleTabPinned(w, tab.id),
+    },
+    {
+      label: 'Refresh',
+      click: () => {
+        if (tab.hibernated || !tab.view) activate(w, tab.id);
+        else tab.view.webContents.reload();
+      },
+    },
+    {
+      label: 'Tab Group',
+      submenu: groups,
+    },
+    {
+      label: 'Split Screen',
+      submenu: splitItems,
+    },
+    { type: 'separator' },
+    { label: 'Close Tab', click: () => closeTab(w, tab.id) },
+  ]);
+  menu.popup({ window: w.win });
 }
 
 function bookmarkItems(w) {
@@ -1514,6 +1801,7 @@ function pageContextMenuItems(w, tab, params) {
   if (/^https?:\/\//i.test(tab.url)) {
     const isBookmarked = bookmarks.some((bookmark) => bookmark.url === tab.url);
     items.push({ label: isBookmarked ? 'Remove Bookmark' : 'Bookmark This Page', click: () => toggleBookmark(w) });
+    items.push({ label: 'Save Page As...', click: () => saveWebPage(w, tab.id) });
   }
   if (settings.developerToolsEnabled) {
     items.push({ type: 'separator' }, { label: 'Inspect', click: () => wc.inspectElement(params.x, params.y) });
@@ -1588,6 +1876,7 @@ function menuTemplate(w) {
         { label: 'New Private Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow({ isPrivate: true }) },
         { type: 'separator' },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => tab && closeTab(w, tab.id) },
+        { label: 'Save Page As...', accelerator: 'CmdOrCtrl+S', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => saveWebPage(w) },
         { label: 'Print...', accelerator: 'CmdOrCtrl+P', click: () => wc && wc.print() },
         { type: 'separator' },
         { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
@@ -1633,6 +1922,7 @@ function dotsTemplate(w) {
     { label: 'Install This Site as an App...', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => installWebsiteAsApp(w) },
     { type: 'separator' },
     { label: 'Settings...', click: () => openSettings(w) },
+    { label: 'Save Page As...', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => saveWebPage(w) },
     { label: 'Bookmarks', submenu: bookmarkItems(w) },
     { label: 'Extensions', submenu: extensionsMenuItems(w) },
     { label: 'Tab Groups', submenu: tabGroupItems(w) },
@@ -1691,6 +1981,68 @@ ipcMain.handle('settings:get', (event) => {
   };
 });
 
+ipcMain.handle('history:list', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return { ok: true, history: history.slice().reverse() };
+});
+
+ipcMain.handle('history:clear', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!clearHistory()) return { ok: false, error: 'Could not clear browsing history.' };
+  return { ok: true, history: [] };
+});
+
+ipcMain.handle('history:open', (event, value) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const url = normalizeFavoriteURL(value);
+  if (!url || !history.some((entry) => normalizeFavoriteURL(entry.url) === url)) {
+    return { ok: false, error: 'That history entry is no longer available.' };
+  }
+  if (!settingsWindowOwner || settingsWindowOwner.win.isDestroyed()) {
+    return { ok: false, error: 'No browser window is available.' };
+  }
+  createTab(settingsWindowOwner, url);
+  settingsWindowOwner.win.focus();
+  return { ok: true };
+});
+
+ipcMain.handle('favorites:list', (event) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return { ok: true, favorites };
+});
+
+ipcMain.handle('favorites:add', (event, entry = {}) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const favorite = normalizeFavorite(entry);
+  if (!favorite) return { ok: false, error: 'Enter a valid website address using HTTP or HTTPS.' };
+  if (favorites.some((item) => item.url === favorite.url)) {
+    return { ok: false, error: 'That site is already in Favorites.' };
+  }
+  const previous = favorites;
+  favorites = [...favorites, favorite];
+  if (!saveFavorites()) {
+    favorites = previous;
+    return { ok: false, error: 'Could not save Favorites. Try again.' };
+  }
+  publishFavorites();
+  return { ok: true, favorites };
+});
+
+ipcMain.handle('favorites:remove', (event, value) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const url = normalizeFavoriteURL(value);
+  if (!url) return { ok: false, error: 'Could not identify that favorite.' };
+  const previous = favorites;
+  favorites = favorites.filter((item) => item.url !== url);
+  if (favorites.length === previous.length) return { ok: false, error: 'That favorite was not found.' };
+  if (!saveFavorites()) {
+    favorites = previous;
+    return { ok: false, error: 'Could not save Favorites. Try again.' };
+  }
+  publishFavorites();
+  return { ok: true, favorites };
+});
+
 function extensionSnapshots() {
   return session.defaultSession.extensions.getAllExtensions().map((extension) => ({
     id: extension.id,
@@ -1708,6 +2060,16 @@ ipcMain.handle('extensions:list', (event) => {
 ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   const previous = { ...settings };
+  if (Object.hasOwn(updates, 'startupTabs')) {
+    if (!Array.isArray(updates.startupTabs)) {
+      return { ok: false, saved: false, error: 'Startup tabs must be a list of website addresses.' };
+    }
+    const startupTabs = normalizeStartupTabs(updates.startupTabs);
+    if (startupTabs.length !== updates.startupTabs.length) {
+      return { ok: false, saved: false, error: 'Remove invalid or duplicate startup addresses before saving.' };
+    }
+    settings.startupTabs = startupTabs;
+  }
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
   for (const key of ['javascriptEnabled', 'ublockEnabled', 'cookiesEnabled', 'cacheEnabled', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
@@ -1721,6 +2083,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     settings = previous;
     return { ok: false, saved: false };
   }
+  const startupTabsChanged = JSON.stringify(previous.startupTabs || []) !== JSON.stringify(settings.startupTabs);
 
   const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled
     || previous.ublockEnabled !== settings.ublockEnabled;
@@ -1751,6 +2114,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     ok: saved,
     saved,
     ublockLoadFailed,
+    startupTabsChanged,
     restartRequired: previous.webAssemblyEnabled !== settings.webAssemblyEnabled
       || previous.hardwareAcceleration !== settings.hardwareAcceleration
       || previous.cacheEnabled !== settings.cacheEnabled,
@@ -1948,6 +2312,7 @@ ipcMain.on('cmd', (event, name, p = {}) => {
   switch (name) {
     case 'tab:new': createTab(w, HOME_PAGE); break;
     case 'tab:new-private': createTab(w, HOME_PAGE, true, undefined, true); break;
+    case 'tab:context-menu': showTabContextMenu(w, Number(p.id)); break;
     case 'tab:drop': dropTab(w, p.sourceId, p.targetId, p.groupId); break;
     case 'bookmark:toggle': toggleBookmark(w); break;
     case 'passwords:menu': showPasswordsMenu(w, p.x, p.y); break;
@@ -1970,6 +2335,8 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'group:rename': renameGroup(w, p.id, p.name); break;
     case 'menu': showDotsMenu(w, p.x || 0, p.y || 0); break;
     case 'copy-link': { const t = activeTab(w); if (t) clipboard.writeText(t.url); break; }
+    case 'print': { const t = activeTab(w); if (t && t.view) t.view.webContents.print(); break; }
+    case 'save-page': saveWebPage(w); break;
     case 'toggle-blocker': toggleBlocker(); break;
     case 'win':
       if (p.action === 'min') w.win.minimize();
@@ -2095,6 +2462,13 @@ setInterval(() => {
 setInterval(enforcePerformanceSettings, 30000);
 
 // ---------- app lifecycle ----------
+function createStartupWindow() {
+  const startupTabs = settings.startupTabs.length ? settings.startupTabs : [HOME_PAGE];
+  const browserWindow = createWindow({ url: startupTabs[0] });
+  for (const url of startupTabs.slice(1)) createTab(browserWindow, url, false);
+  return browserWindow;
+}
+
 app.whenReady().then(() => {
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.safari.chromium');
@@ -2105,11 +2479,12 @@ app.whenReady().then(() => {
     createInstalledSiteWindow(installedSite.url, installedSite.name);
   } else {
     const startupUrl = process.argv.find((arg) => /^https?:\/\//i.test(arg));
-    createWindow({ url: startupUrl || HOME_PAGE });
+    if (startupUrl) createWindow({ url: startupUrl });
+    else createStartupWindow();
   }
   setupAutoUpdater();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createStartupWindow();
   });
 });
 

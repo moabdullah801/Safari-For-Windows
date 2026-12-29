@@ -5,6 +5,7 @@
   const settingControls = [...document.querySelectorAll('[data-setting]')];
   let activeSettingsTab = 'general';
   let savedSettings = {};
+  let startupTabs = [];
   let settingsLoaded = false;
 
   function showSettingsTab(name) {
@@ -18,6 +19,7 @@
       panel.hidden = panel.dataset.settingsPanel !== name;
     }
     if (name === 'performance') updatePerformanceReadout();
+    if (name === 'history') renderHistory();
   }
 
   function setStatus(element, message, error = false) {
@@ -37,15 +39,125 @@
         && value !== 'auto') value = Number(value);
       updates[control.dataset.setting] = value;
     }
+    updates.startupTabs = startupTabs.slice();
     return updates;
+  }
+
+  function settingsValueEqual(value, savedValue) {
+    if (Array.isArray(value) && Array.isArray(savedValue)) {
+      return JSON.stringify(value) === JSON.stringify(savedValue);
+    }
+    return value === savedValue;
   }
 
   function updateDirtyState() {
     if (!settingsLoaded) return;
     const updates = collectSettings();
-    const dirty = Object.keys(updates).some((key) => updates[key] !== savedSettings[key]);
+    const dirty = Object.keys(updates).some((key) => !settingsValueEqual(updates[key], savedSettings[key]));
     $('#save-settings').disabled = !dirty;
     setStatus(settingsStatus, dirty ? 'Unsaved changes' : 'All settings saved');
+  }
+
+  function renderStartupTabs() {
+    const list = $('#startup-tab-list');
+    list.replaceChildren();
+    if (!startupTabs.length) {
+      const empty = document.createElement('p');
+      empty.className = 'history-empty';
+      empty.textContent = 'No startup tabs. Safari will open the start page.';
+      list.append(empty);
+      return;
+    }
+    for (const [index, url] of startupTabs.entries()) {
+      const row = document.createElement('div');
+      row.className = 'startup-tab-row';
+      const details = document.createElement('div');
+      const title = document.createElement('strong');
+      const address = document.createElement('small');
+      try { title.textContent = new URL(url).hostname; } catch (_) { title.textContent = url; }
+      address.textContent = url;
+      details.append(title, address);
+      const remove = document.createElement('button');
+      remove.className = 'mini-button remove-button';
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${url} from startup tabs`);
+      remove.addEventListener('click', () => {
+        startupTabs = startupTabs.filter((_item, itemIndex) => itemIndex !== index);
+        renderStartupTabs();
+        updateDirtyState();
+      });
+      row.append(details, remove);
+      list.append(row);
+    }
+  }
+
+  function normalizeStartupURL(value) {
+    let url = value.trim();
+    if (!url) return null;
+    if (!/^https?:\/\//i.test(url)) {
+      if (/^[a-z][a-z\d+.-]*:\/\//i.test(url)) return null;
+      const protocol = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i.test(url) ? 'http' : 'https';
+      url = `${protocol}://${url}`;
+    }
+    try {
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) return null;
+      return parsed.href;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function renderHistory() {
+    const list = $('#history-list');
+    const historyStatus = $('#history-status');
+    list.replaceChildren();
+    setStatus(historyStatus, 'Loading history...');
+    try {
+      const result = await window.browser.settings.listHistory();
+      if (!result.ok) {
+        setStatus(historyStatus, result.error || 'Could not load browsing history.', true);
+        return;
+      }
+      if (!result.history.length) {
+        const empty = document.createElement('p');
+        empty.className = 'history-empty';
+        empty.textContent = 'No browsing history yet.';
+        list.append(empty);
+        setStatus(historyStatus, '');
+        return;
+      }
+      setStatus(historyStatus, `${result.history.length} recent page${result.history.length === 1 ? '' : 's'}`);
+      for (const entry of result.history) {
+        const button = document.createElement('button');
+        button.className = 'history-entry';
+        button.type = 'button';
+        const details = document.createElement('span');
+        const title = document.createElement('strong');
+        title.textContent = entry.title || entry.url;
+        const url = document.createElement('small');
+        url.textContent = entry.url;
+        details.append(title, url);
+        const time = document.createElement('time');
+        const date = new Date(entry.time);
+        time.textContent = Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+        button.append(details, time);
+        button.addEventListener('click', async () => {
+          try {
+            const opened = await window.browser.settings.openHistoryEntry(entry.url);
+            if (!opened.ok) setStatus(historyStatus, opened.error || 'Could not open that history entry.', true);
+          } catch (error) {
+            console.error('Could not open history entry:', error);
+            setStatus(historyStatus, 'Could not open that history entry.', true);
+          }
+        });
+        list.append(button);
+      }
+    } catch (error) {
+      console.error('Could not load browsing history:', error);
+      setStatus(historyStatus, 'Could not load browsing history. Restart Safari and try again.', true);
+    }
   }
 
   function setControls(settings) {
@@ -54,6 +166,10 @@
       if (control.type === 'checkbox') control.checked = !!value;
       else control.value = String(value);
     }
+    startupTabs = Array.isArray(settings.startupTabs) ? settings.startupTabs.slice() : [];
+    $('#startup-tab-input').disabled = false;
+    $('#startup-tab-form button').disabled = false;
+    renderStartupTabs();
     savedSettings = collectSettings();
     settingsLoaded = true;
     updateDirtyState();
@@ -159,21 +275,56 @@
     const updates = collectSettings();
     const result = await window.browser.settings.save(updates);
     if (!result.ok) {
-      setStatus(settingsStatus, 'Could not save settings. Your changes are still here; try again.', true);
+      setStatus(settingsStatus, result.error || 'Could not save settings. Your changes are still here; try again.', true);
       return;
     }
     savedSettings = updates;
     if (updates.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
-    if (result.ublockLoadFailed) {
-      setStatus(settingsStatus, result.restartRequired
-        ? 'Settings saved, but uBlock Origin could not be loaded. Restart Safari to apply WebAssembly or hardware acceleration changes.'
-        : 'Settings saved, but uBlock Origin could not be loaded. Check the app log for details.', true);
-    } else if (result.restartRequired) {
-      setStatus(settingsStatus, 'Settings saved. Restart Safari to apply WebAssembly or hardware acceleration changes.');
-    }
+    const messages = [];
+    if (result.ublockLoadFailed) messages.push('uBlock Origin could not be loaded. Check the app log for details.');
+    if (result.restartRequired) messages.push('Restart Safari to apply WebAssembly or hardware acceleration changes.');
+    if (result.startupTabsChanged) messages.push('Startup tabs will open the next time Safari starts.');
+    if (messages.length) setStatus(settingsStatus, `Settings saved. ${messages.join(' ')}`, result.ublockLoadFailed);
     if (activeSettingsTab === 'performance') updatePerformanceReadout();
+  });
+
+  $('#startup-tab-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = $('#startup-tab-input');
+    const url = normalizeStartupURL(input.value);
+    const startupStatus = $('#startup-tab-status');
+    if (!url) {
+      setStatus(startupStatus, 'Enter a valid HTTP or HTTPS website address.', true);
+      return;
+    }
+    if (startupTabs.includes(url)) {
+      setStatus(startupStatus, 'That website is already in the startup list.', true);
+      return;
+    }
+    startupTabs.push(url);
+    input.value = '';
+    renderStartupTabs();
+    updateDirtyState();
+    setStatus(startupStatus, 'Startup tab added. Save settings to apply.');
+  });
+
+  $('#startup-tab-input').addEventListener('input', () => setStatus($('#startup-tab-status'), ''));
+
+  $('#clear-history').addEventListener('click', async () => {
+    if (!window.confirm('Clear all browsing history?')) return;
+    try {
+      const result = await window.browser.settings.clearHistory();
+      if (!result.ok) {
+        setStatus($('#history-status'), result.error || 'Could not clear browsing history.', true);
+        return;
+      }
+      await renderHistory();
+    } catch (error) {
+      console.error('Could not clear browsing history:', error);
+      setStatus($('#history-status'), 'Could not clear browsing history.', true);
+    }
   });
 
   $('#import-passwords').addEventListener('click', async () => {

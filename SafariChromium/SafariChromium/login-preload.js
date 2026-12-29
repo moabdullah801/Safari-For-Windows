@@ -1,4 +1,13 @@
-const { ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('startPageFavorites', {
+  list: () => ipcRenderer.invoke('favorites:list'),
+  add: (favorite) => ipcRenderer.invoke('favorites:add', favorite),
+  remove: (url) => ipcRenderer.invoke('favorites:remove', url),
+  onUpdated: (callback) => {
+    ipcRenderer.on('favorites:updated', (_event, favorites) => callback(favorites));
+  },
+});
 
 const loginFieldSelector = [
   'input[type="password"]',

@@ -28,28 +28,10 @@
     <section class="favorites" aria-labelledby="favorites-title">
       <div class="section-heading">
         <h2 id="favorites-title">Favorites</h2>
-        <span>Quick access</span>
+        <button id="favorite-add" class="favorite-add" type="button">Add Favorite</button>
       </div>
-      <div class="favorite-grid">
-        <a class="favorite" href="https://www.google.com">
-          <span class="favorite-mark google">G</span><span>Google</span>
-        </a>
-        <a class="favorite" href="https://www.youtube.com">
-          <span class="favorite-mark youtube">▶</span><span>YouTube</span>
-        </a>
-        <a class="favorite" href="https://www.reddit.com">
-          <span class="favorite-mark reddit">r</span><span>Reddit</span>
-        </a>
-        <a class="favorite" href="https://github.com">
-          <span class="favorite-mark github">⌘</span><span>GitHub</span>
-        </a>
-        <a class="favorite" href="https://www.xbox.com/play">
-          <span class="favorite-mark xbox">X</span><span>Xbox Cloud</span>
-        </a>
-        <a class="favorite" href="https://play.geforcenow.com">
-          <span class="favorite-mark geforce">N</span><span>GeForce NOW</span>
-        </a>
-      </div>
+      <div id="favorite-grid" class="favorite-grid" aria-live="polite"></div>
+      <p id="favorite-status" class="favorite-status" role="status" hidden></p>
     </section>
 
     <footer class="start-footer">
@@ -57,6 +39,20 @@
       <span class="footer-mark"><img src="../assets/safari-night.svg" alt=""></span>
     </footer>
   </main>
+  <dialog id="favorite-dialog" class="favorite-dialog">
+    <form id="favorite-form">
+      <h2>Add a Favorite</h2>
+      <label for="favorite-name">Name <span>(optional)</span></label>
+      <input id="favorite-name" name="name" maxlength="60" autocomplete="off">
+      <label for="favorite-url">Website address</label>
+      <input id="favorite-url" name="url" type="text" maxlength="2048" placeholder="example.com" required autocomplete="url">
+      <p id="favorite-error" class="favorite-error" role="alert" hidden></p>
+      <div class="favorite-dialog-actions">
+        <button id="favorite-cancel" class="dialog-secondary" type="button">Cancel</button>
+        <button class="dialog-primary" type="submit">Add Favorite</button>
+      </div>
+    </form>
+  </dialog>
   <script src="start.js"></script>
 </body>
 </html>

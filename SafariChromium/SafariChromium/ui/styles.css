@@ -337,6 +337,14 @@ body.private .private-badge { display: inline-block; }
 .tab.drag-over { position: relative; z-index: 1; transform: scale(1.045); will-change: transform; }
 .tab:hover { color: var(--text); }
 .tab.hibernated .tab-icon, .tab.hibernated .tab-title { opacity: 0.62; }
+.tab.pinned {
+  flex: 0 0 44px;
+  min-width: 44px;
+  max-width: 44px;
+  justify-content: center;
+  padding: 0 8px;
+}
+.tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
 .tab.active {
   background: var(--tab-active);
   color: var(--text);

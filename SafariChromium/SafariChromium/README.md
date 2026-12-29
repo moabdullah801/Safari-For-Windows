@@ -4,9 +4,10 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 
 ## What's included
 
-- **Safari-inspired start page:** favorites, quick links, and a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
+- **Safari-inspired start page:** persistent favorites you can add or remove, plus a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.
+- **Tab context menu:** right-click a tab to mute, duplicate, pin, refresh, close, manage its group, or change split-screen membership.
 - **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip; press F11 or Escape to exit.
 - **Private tabs:** use the mask button beside New Tab to open an isolated private tab.
 - **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu.
@@ -16,7 +17,8 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Extensions:** use the Extensions button to open a dedicated manager, browse the Chrome Web Store, load unpacked extensions, or remove them. Store pages use a Chrome-compatible user agent for browsing; direct one-click installation is not supported by Electron.
 - **Performance:** see current app RAM/CPU use, choose a best-effort RAM target, and hibernate idle background tabs. Recommended settings are based on detected RAM and logical CPU count.
 - **Advanced settings:** control download scanning, privacy headers, Developer Tools, JavaScript, WebAssembly, cookies, and uBlock Origin.
-- **Settings:** toggle JavaScript and uBlock Origin, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
+- **Settings:** review and clear browsing history, configure startup tabs, toggle JavaScript and uBlock Origin, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
+- **Print and save pages:** print with the toolbar button; choose Save Page As from the File or top-right menu to save a complete HTML page or a single-file MHTML copy.
 - **Updates:** installed Windows builds check GitHub Releases at startup and can check manually in Settings. Available updates ask before downloading; notices can be suppressed in Settings while checks continue.
 - **Windows integration:** the installer creates Start Menu and desktop shortcuts and registers HTTP/HTTPS and HTML handling. Choose Safari in Windows Settings > Default apps to make it the default browser.
 - **Password vault:** add passwords manually or import a Chrome/Edge CSV export. Entries are encrypted with Electron safeStorage. On a matching secure site, focus a login field or use the key button to choose a saved password and fill the form.
@@ -28,8 +30,8 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
   - Denies camera, microphone, location and notification prompts by default.
   - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.
   - Search behavior is configurable in Settings.
-- **"..." menu** at the top right, with settings, tab groups, privacy settings, copy link, print and full screen.
-- **Keyboard shortcuts:** Ctrl+T new tab, Ctrl+W close tab, Ctrl+L focus address bar, Ctrl+N new window, Ctrl+Shift+N private window, Ctrl+R reload, Ctrl+Tab next tab.
+- **"..." menu** at the top right, with settings, tab groups, privacy settings, copy link, Save Page As and full screen.
+- **Keyboard shortcuts:** Ctrl+T new tab, Ctrl+W close tab, Ctrl+L focus address bar, Ctrl+N new window, Ctrl+Shift+N private window, Ctrl+R reload, Ctrl+S Save Page As, Ctrl+P print, Ctrl+Tab next tab.
 
 ## Build it on Windows
 

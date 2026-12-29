@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('browser', {
   send: (name, payload) => ipcRenderer.send('cmd', name, payload),
   onState: (callback) => ipcRenderer.on('state', (_event, state) => callback(state)),
   onFocusAddress: (callback) => ipcRenderer.on('focus-address', () => callback()),
+  onOpenSplitPicker: (callback) => ipcRenderer.on('open-split-picker', () => callback()),
   downloads: {
     onState: (callback) => ipcRenderer.on('downloads-state', (_event, state) => callback(state)),
     send: (name, payload) => ipcRenderer.send('downloads-command', name, payload),
@@ -23,6 +24,9 @@ contextBridge.exposeInMainWorld('browser', {
     addPassword: (entry) => ipcRenderer.invoke('passwords:add', entry),
     copyPassword: (id) => ipcRenderer.invoke('passwords:copy', id),
     deletePassword: (id) => ipcRenderer.invoke('passwords:delete', id),
+    listHistory: () => ipcRenderer.invoke('history:list'),
+    clearHistory: () => ipcRenderer.invoke('history:clear'),
+    openHistoryEntry: (url) => ipcRenderer.invoke('history:open', url),
   },
   extensions: {
     list: () => ipcRenderer.invoke('extensions:list'),

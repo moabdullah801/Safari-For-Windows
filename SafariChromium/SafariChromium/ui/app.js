@@ -113,13 +113,15 @@
       + (tab.id === state.activeId ? ' active' : '')
       + (state.splitTabIds.includes(tab.id) ? ' split-active' : '')
       + (tab.isPrivate ? ' private-tab' : '')
+      + (tab.isPinned ? ' pinned' : '')
       + (group ? ' grouped' : '')
       + (tab.hibernated ? ' hibernated' : '');
     if (group) el.style.setProperty('--gc', group.color);
     el.title = `${tab.title || 'New Tab'}${tab.isPrivate ? ' (Private)' : ''}${tab.hibernated ? ' (reloads when selected)' : ''}`;
+    if (tab.isPinned) el.title += ' (Pinned)';
     el.setAttribute('role', 'tab');
     el.dataset.tabId = String(tab.id);
-    el.draggable = true;
+    el.draggable = !tab.isPinned;
 
     el.addEventListener('dragstart', (event) => {
       if (event.target.closest('button')) { event.preventDefault(); return; }
@@ -150,6 +152,10 @@
     });
 
     el.addEventListener('click', () => send('tab:select', { id: tab.id }));
+    el.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      send('tab:context-menu', { id: tab.id });
+    });
     el.addEventListener('auxclick', (event) => {
       if (event.button === 1) {
         event.preventDefault();
@@ -290,6 +296,8 @@
     $('split-cancel').focus();
   }
 
+  window.browser.onOpenSplitPicker(openSplitDialog);
+
   function closeSplitDialog() {
     splitDialog.hidden = true;
     send('split:picker', { open: false });
@@ -325,7 +333,7 @@
     const rect = event.currentTarget.getBoundingClientRect();
     send('passwords:menu', { x: rect.left, y: rect.bottom });
   });
-  $('share').addEventListener('click', () => send('copy-link'));
+  $('print').addEventListener('click', () => send('print'));
   $('shield').addEventListener('click', () => send('toggle-blocker'));
   $('dots').addEventListener('click', (event) => {
     const r = event.currentTarget.getBoundingClientRect();

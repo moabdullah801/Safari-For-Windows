@@ -15,6 +15,8 @@
 
   <nav class="settings-tabs" role="tablist" aria-label="Settings categories">
     <button class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="startup">Startup</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="history">History</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="performance">Performance</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="advanced">Advanced</button>
   </nav>
@@ -32,6 +34,26 @@
       <label class="select-row" for="search-engine"><span>Search engine</span>
         <select id="search-engine" data-setting="searchEngine"><option value="google">Google</option><option value="duckduckgo">DuckDuckGo</option><option value="bing">Bing</option></select>
       </label>
+    </section>
+
+    <section class="settings-section startup-section" data-settings-panel="startup" hidden>
+      <h2>Startup tabs</h2>
+      <p class="section-note">These tabs open when Safari starts. Leave the list empty to open the start page. Changes take effect the next time Safari starts.</p>
+      <form id="startup-tab-form" class="startup-tab-form">
+        <input id="startup-tab-input" type="text" maxlength="2048" placeholder="example.com" autocomplete="url" aria-label="Website address for startup tab" required disabled>
+        <button class="secondary-button" type="submit" disabled>Add tab</button>
+      </form>
+      <p id="startup-tab-status" class="status" role="status" aria-live="polite"></p>
+      <div id="startup-tab-list" class="startup-tab-list"></div>
+    </section>
+
+    <section class="settings-section history-section" data-settings-panel="history" hidden>
+      <div class="history-heading">
+        <div><h2>Browsing history</h2><p class="section-note">History from regular tabs only. Private tabs and windows are not recorded.</p></div>
+        <button id="clear-history" class="secondary-button" type="button">Clear history</button>
+      </div>
+      <p id="history-status" class="status" role="status" aria-live="polite"></p>
+      <div id="history-list" class="history-list"></div>
     </section>
 
     <section class="settings-section" data-settings-panel="general">
