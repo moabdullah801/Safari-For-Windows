@@ -71,11 +71,30 @@
 
     <div class="tabs-row">
       <div id="tabs" class="tabs" role="tablist"></div>
+      <button id="split-screen" class="split-screen-btn" title="Split screen" aria-label="Split screen">
+        <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M8 3v10"/></svg>
+      </button>
       <button id="new-tab" class="new-tab-btn" title="New tab" aria-label="New tab">
         <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
       </button>
     </div>
   </header>
+
+  <div id="split-dialog" class="split-dialog" role="dialog" aria-modal="true" aria-labelledby="split-title" hidden>
+    <div class="split-panel">
+      <header class="split-header">
+        <div><h2 id="split-title">Split Screen</h2><p>Select two or more tabs to show side by side.</p></div>
+        <button id="split-close" class="split-close" type="button" aria-label="Close">×</button>
+      </header>
+      <div id="split-tab-list" class="split-tab-list"></div>
+      <footer class="split-footer">
+        <button id="split-exit" class="split-secondary" type="button" hidden>Exit Split Screen</button>
+        <span id="split-selection-count" class="split-selection-count">Select at least two tabs</span>
+        <button id="split-cancel" class="split-secondary" type="button">Cancel</button>
+        <button id="split-apply" class="split-primary" type="button" disabled>Show Split Screen</button>
+      </footer>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

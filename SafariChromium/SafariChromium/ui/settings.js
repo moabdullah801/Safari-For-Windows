@@ -59,6 +59,17 @@
     updateDirtyState();
   }
 
+  for (const control of settingControls) {
+    const handleSettingChange = () => {
+      updateDirtyState();
+      if (['memoryBudgetGB', 'backgroundPolicy', 'backgroundSuspendMinutes'].includes(control.dataset.setting)) {
+        updatePerformanceReadout();
+      }
+    };
+    control.addEventListener('input', handleSettingChange);
+    control.addEventListener('change', handleSettingChange);
+  }
+
   async function updatePerformanceReadout() {
     if (activeSettingsTab !== 'performance') return;
     const sample = await window.browser.settings.samplePerformance();
@@ -152,19 +163,16 @@
   }
 
   window.browser.settings.get().then((settings) => {
-    if (!settings) return;
+    if (!settings) {
+      setStatus(settingsStatus, 'Could not load settings from Safari.', true);
+      return;
+    }
     if (settings.theme === 'light' || settings.theme === 'dark') document.documentElement.dataset.theme = settings.theme;
     $('#app-version').textContent = `Safari ${settings.appVersion} · Electron ${settings.electronVersion}`;
     $('#update-status').textContent = settings.updateStatus;
     $('#hardware-info').textContent = `Detected ${settings.hardwareInfo.memoryGB} GB RAM and ${settings.hardwareInfo.cpuCores} logical CPUs.`;
     setControls(settings);
     renderExtensions(settings.extensions || []);
-    for (const control of settingControls) {
-      control.addEventListener('change', () => {
-        updateDirtyState();
-        if (['memoryBudgetGB', 'backgroundPolicy', 'backgroundSuspendMinutes'].includes(control.dataset.setting)) updatePerformanceReadout();
-      });
-    }
     $('#default-status').textContent = settings.defaultBrowser
       ? 'Safari has registered HTTP handling. Windows may require confirmation in Default apps.'
       : 'Choose Safari in Windows Default apps to open web links here.';
@@ -178,6 +186,9 @@
       if (!result.ok) setStatus(settingsStatus, 'Default-browser setup is available in the Windows app.', true);
     });
     renderPasswords();
+  }).catch((error) => {
+    console.error('Could not load settings:', error);
+    setStatus(settingsStatus, 'Could not load settings from Safari. Restart Safari and try again.', true);
   });
 
   for (const button of document.querySelectorAll('[data-settings-tab]')) {

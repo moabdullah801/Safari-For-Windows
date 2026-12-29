@@ -12,6 +12,7 @@ const { fileURLToPath } = require('url');
 const { autoUpdater } = require('electron-updater');
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
+const visibleChromeHeight = (w) => w.win.isFullScreen() ? 0 : CHROME_HEIGHT;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'safari://newtab';
 const SEARCH_ENGINES = {
@@ -508,6 +509,11 @@ function activeTab(w) {
   return w.tabs.find((t) => t.id === w.activeId) || null;
 }
 
+function focusActiveTab(w) {
+  const tab = activeTab(w);
+  if (tab && tab.view) tab.view.webContents.focus();
+}
+
 function safe(fn, fallback) {
   try { return fn(); } catch (_) { return fallback; }
 }
@@ -601,12 +607,15 @@ function createWindow({ isPrivate = false, url } = {}) {
   });
   win.setMenuBarVisibility(false);
 
-  const w = { win, isPrivate, ses, tabs: [], groups: [], activeId: null };
+  const w = {
+    win, isPrivate, ses, tabs: [], groups: [], activeId: null,
+    splitTabIds: [], displayedTabIds: [], splitPickerOpen: false, splitPickerTabIds: [],
+  };
   windows.add(w);
 
   win.on('resize', () => layout(w));
-  win.on('enter-full-screen', () => layout(w));
-  win.on('leave-full-screen', () => layout(w));
+  win.on('enter-full-screen', () => { layout(w); push(w); });
+  win.on('leave-full-screen', () => { layout(w); push(w); });
   win.on('maximize', () => { layout(w); push(w); });
   win.on('unmaximize', () => { layout(w); push(w); });
   win.on('focus', () => { setMenu(w); push(w); });
@@ -629,10 +638,65 @@ function createWindow({ isPrivate = false, url } = {}) {
 function layout(w) {
   if (w.win.isDestroyed()) return;
   const [width, height] = w.win.getContentSize();
-  const tab = activeTab(w);
-  if (tab && tab.view) {
-    tab.view.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
+  const chromeHeight = visibleChromeHeight(w);
+  const top = chromeHeight;
+  const contentHeight = Math.max(0, height - chromeHeight);
+  const paneCount = w.displayedTabIds.length;
+  if (paneCount < 1) return;
+  const columns = w.splitTabIds.length >= 2 ? Math.ceil(Math.sqrt(paneCount)) : 1;
+  const rows = Math.ceil(paneCount / columns);
+  const gap = paneCount > 1 ? 6 : 0;
+  const paneWidth = (width - gap * (columns - 1)) / columns;
+  const paneHeight = (contentHeight - gap * (rows - 1)) / rows;
+
+  w.displayedTabIds.forEach((id, index) => {
+    const tab = w.tabs.find((item) => item.id === id);
+    if (!tab || !tab.view) return;
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    tab.view.setBounds({
+      x: Math.round(column * (paneWidth + gap)),
+      y: Math.round(top + row * (paneHeight + gap)),
+      width: Math.max(0, Math.round(paneWidth)),
+      height: Math.max(0, Math.round(paneHeight)),
+    });
+  });
+}
+
+function showTabs(w, tabs) {
+  for (const id of w.displayedTabIds) {
+    const displayed = w.tabs.find((tab) => tab.id === id);
+    if (displayed && displayed.view) w.win.contentView.removeChildView(displayed.view);
   }
+  w.displayedTabIds = [];
+
+  for (const tab of tabs) {
+    if (!tab || w.displayedTabIds.includes(tab.id)) continue;
+    if (tab.hibernated || !tab.view) {
+      const wasHibernated = tab.hibernated;
+      tab.hibernated = false;
+      attachTabView(w, tab);
+      if (wasHibernated) loadTabURL(tab, normalizeInput(tab.url || HOME_PAGE));
+    }
+    w.win.contentView.addChildView(tab.view);
+    w.displayedTabIds.push(tab.id);
+  }
+  layout(w);
+}
+
+function setSplitPickerOpen(w, open) {
+  if (open === w.splitPickerOpen) return;
+  if (open) {
+    w.splitPickerTabIds = w.displayedTabIds.slice();
+    w.splitPickerOpen = true;
+    showTabs(w, []);
+    return;
+  }
+  w.splitPickerOpen = false;
+  const tabIds = w.splitPickerTabIds;
+  w.splitPickerTabIds = [];
+  showTabs(w, tabIds.map((id) => w.tabs.find((tab) => tab.id === id)).filter(Boolean));
+  focusActiveTab(w);
 }
 
 // ---------- tabs ----------
@@ -678,6 +742,13 @@ function attachTabView(w, tab) {
     if (!w.isPrivate && /^https?:/i.test(tab.url)) recordHistory(tab.url, tab.title);
     push(w);
   });
+  wc.on('focus', () => {
+    if (w.splitTabIds.includes(tab.id) && w.activeId !== tab.id) {
+      w.activeId = tab.id;
+      tab.lastActivatedAt = Date.now();
+      push(w);
+    }
+  });
   const startPagePath = path.join(__dirname, 'ui', 'start.html');
   const onNavigate = (_e, newUrl) => {
     let isStartPage = false;
@@ -694,43 +765,71 @@ function attachTabView(w, tab) {
 function reloadTabWithSettings(w, tab) {
   const index = w.tabs.indexOf(tab);
   if (index < 0 || tab.hibernated) return;
-  const wasActive = w.activeId === tab.id;
+  const displayedTabIds = w.displayedTabIds.slice();
   const oldView = tab.view;
   const replacement = { ...tab, view: null, loading: false };
-  if (wasActive) w.win.contentView.removeChildView(oldView);
+  showTabs(w, []);
   safe(() => oldView.webContents.close());
   w.tabs[index] = replacement;
   attachTabView(w, replacement);
-  if (wasActive) {
-    w.win.contentView.addChildView(replacement.view);
-    layout(w);
-  }
+  showTabs(w, displayedTabIds.map((id) => w.tabs.find((item) => item.id === id)).filter(Boolean));
   loadTabURL(replacement, normalizeInput(tab.url || HOME_PAGE));
   push(w);
 }
 
 function activate(w, id) {
-  const current = activeTab(w);
-  if (current && current.id === id) { push(w); return; }
-  if (current) w.win.contentView.removeChildView(current.view);
-
+  if (w.splitPickerOpen) setSplitPickerOpen(w, false);
   const tab = w.tabs.find((t) => t.id === id);
   if (!tab) return;
-  if (tab.hibernated) {
-    tab.hibernated = false;
-    attachTabView(w, tab);
-    loadTabURL(tab, normalizeInput(tab.url || HOME_PAGE));
+  if (w.splitTabIds.includes(id)) {
+    w.activeId = id;
+    tab.lastActivatedAt = Date.now();
+    push(w);
+    tab.view.webContents.focus();
+    return;
   }
+
+  if (w.activeId === id && w.displayedTabIds.length === 1 && w.displayedTabIds[0] === id) {
+    push(w);
+    return;
+  }
+
+  w.splitTabIds = [];
   w.activeId = id;
   tab.lastActivatedAt = Date.now();
-  w.win.contentView.addChildView(tab.view);
-  layout(w);
+  showTabs(w, [tab]);
   push(w);
   tab.view.webContents.focus();
 }
 
+function startSplit(w, ids) {
+  if (w.splitPickerOpen) setSplitPickerOpen(w, false);
+  if (!Array.isArray(ids)) return;
+  const selectedIds = [...new Set(ids.map(Number))]
+    .filter((id) => w.tabs.some((tab) => tab.id === id));
+  if (selectedIds.length < 2) return;
+
+  w.splitTabIds = selectedIds;
+  if (!selectedIds.includes(w.activeId)) w.activeId = selectedIds[0];
+  for (const id of selectedIds) {
+    const tab = w.tabs.find((item) => item.id === id);
+    if (tab) tab.lastActivatedAt = Date.now();
+  }
+  showTabs(w, selectedIds.map((id) => w.tabs.find((tab) => tab.id === id)).filter(Boolean));
+  focusActiveTab(w);
+  push(w);
+}
+
+function exitSplit(w) {
+  if (w.splitPickerOpen) setSplitPickerOpen(w, false);
+  if (w.splitTabIds.length < 2) return;
+  w.splitTabIds = [];
+  showTabs(w, [activeTab(w)]);
+  push(w);
+}
+
 function hibernateTab(w, tab) {
-  if (!tab || tab.id === w.activeId || !tab.view || tab.view.webContents.isCurrentlyAudible()) return false;
+  if (!tab || w.displayedTabIds.includes(tab.id) || !tab.view || tab.view.webContents.isCurrentlyAudible()) return false;
   const view = tab.view;
   tab.view = null;
   tab.hibernated = true;
@@ -780,7 +879,7 @@ function enforcePerformanceSettings() {
     : 0;
   const now = Date.now();
   const candidates = [...windows].flatMap((w) => w.tabs
-    .filter((tab) => tab.id !== w.activeId && tab.view && !backgroundDownloadActive(tab)
+    .filter((tab) => !w.displayedTabIds.includes(tab.id) && tab.view && !backgroundDownloadActive(tab)
       && (overBudget || (idleLimit > 0 && now - tab.lastActivatedAt >= idleLimit)))
     .map((tab) => ({ w, tab })));
   candidates.sort((a, b) => a.tab.lastActivatedAt - b.tab.lastActivatedAt);
@@ -788,19 +887,37 @@ function enforcePerformanceSettings() {
 }
 
 function closeTab(w, id) {
+  if (w.splitPickerOpen) setSplitPickerOpen(w, false);
   const index = w.tabs.findIndex((t) => t.id === id);
   if (index === -1) return;
-  const [tab] = w.tabs.splice(index, 1);
+  const tab = w.tabs[index];
   const wasActive = w.activeId === id;
-  if (wasActive && tab.view) {
-    w.win.contentView.removeChildView(tab.view);
-    w.activeId = null;
+  const wasSplit = w.splitTabIds.includes(id);
+
+  if (wasSplit) {
+    const remainingIds = w.splitTabIds.filter((tabId) => tabId !== id);
+    if (remainingIds.length >= 2) {
+      w.splitTabIds = remainingIds;
+      if (wasActive) w.activeId = remainingIds[0];
+      showTabs(w, remainingIds.map((tabId) => w.tabs.find((item) => item.id === tabId)).filter(Boolean));
+      if (wasActive) focusActiveTab(w);
+    } else {
+      w.splitTabIds = [];
+      showTabs(w, []);
+    }
+  } else if (wasActive) {
+    showTabs(w, []);
   }
+  w.tabs.splice(index, 1);
   safe(() => tab.view && tab.view.webContents.close());
   regroup(w);
 
-  if (wasActive) {
-    const next = w.tabs[Math.min(index, w.tabs.length - 1)];
+  if (wasSplit && w.splitTabIds.length >= 2) {
+    push(w);
+  } else if (wasActive || wasSplit) {
+    const next = wasActive
+      ? w.tabs[Math.min(index, w.tabs.length - 1)]
+      : activeTab(w);
     if (next) activate(w, next.id);
     else createTab(w, HOME_PAGE);
   } else {
@@ -1126,8 +1243,9 @@ function showPasswordsMenu(w, x, y) {
 function showLoginPasswordMenu(w, tab, bounds = {}) {
   if (!tab || activeTab(w) !== tab || !passwordsForTab(tab).length) return;
   const [width, height] = w.win.getContentSize();
-  const x = Math.max(0, Math.min(Number(bounds.x) || 0, width - 220));
-  const y = Math.max(CHROME_HEIGHT, Math.min(CHROME_HEIGHT + (Number(bounds.y) || 0), height - 80));
+  const viewBounds = tab.view.getBounds();
+  const x = Math.max(0, Math.min(viewBounds.x + (Number(bounds.x) || 0), width - 220));
+  const y = Math.max(viewBounds.y, Math.min(viewBounds.y + (Number(bounds.y) || 0), height - 80));
   Menu.buildFromTemplate(passwordMenuTemplate(w, tab)).popup({ window: w.win, x, y });
 }
 
@@ -1139,6 +1257,7 @@ function push(w) {
   const state = {
     isPrivate: w.isPrivate,
     maximized: w.win.isMaximized(),
+    fullscreen: w.win.isFullScreen(),
     activeId: w.activeId,
     url: tab ? tab.url : '',
     loading: tab ? tab.loading : false,
@@ -1155,6 +1274,7 @@ function push(w) {
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId, hibernated: !!t.hibernated,
     })),
+    splitTabIds: w.splitTabIds,
   };
   lastBlockedSent = trackersBlocked;
   w.win.webContents.send('state', state);
@@ -1293,10 +1413,11 @@ function pageContextMenuItems(w, tab, params) {
 function showPageContextMenu(w, tab, event, params) {
   if (!w || w.win.isDestroyed() || w.activeId !== tab.id || !params) return;
   event.preventDefault();
+  const viewBounds = tab.view.getBounds();
   Menu.buildFromTemplate(pageContextMenuItems(w, tab, params)).popup({
     window: w.win,
-    x: Math.round(params.x || 0),
-    y: Math.round((params.y || 0) + CHROME_HEIGHT),
+    x: Math.round(viewBounds.x + (params.x || 0)),
+    y: Math.round(viewBounds.y + (params.y || 0)),
   });
 }
 
@@ -1381,7 +1502,11 @@ function menuTemplate(w) {
         { label: 'Show Next Tab', accelerator: 'Ctrl+Tab', click: () => cycleTab(w, 1) },
         { label: 'Show Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: () => cycleTab(w, -1) },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        {
+          label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
+          accelerator: 'F11',
+          click: () => w.win.setFullScreen(!w.win.isFullScreen()),
+        },
         ...(settings.developerToolsEnabled ? [{ label: 'Developer Tools', accelerator: 'CmdOrCtrl+Alt+I', click: () => wc && wc.toggleDevTools() }] : []),
       ],
     },
@@ -1407,7 +1532,10 @@ function dotsTemplate(w) {
     { label: 'Reload Page', enabled: !!wc, click: () => wc && wc.reload() },
     { label: 'Print...', enabled: !!wc, click: () => wc && wc.print() },
     { type: 'separator' },
-    { role: 'togglefullscreen' },
+    {
+      label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
+      click: () => w.win.setFullScreen(!w.win.isFullScreen()),
+    },
   ];
 }
 
@@ -1705,6 +1833,9 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'open-settings': openSettings(w); break;
     case 'tab:select': activate(w, p.id); break;
     case 'tab:close': closeTab(w, p.id); break;
+    case 'split:start': startSplit(w, p.tabIds); break;
+    case 'split:exit': exitSplit(w); break;
+    case 'split:picker': setSplitPickerOpen(w, !!p.open); break;
     case 'nav': navigate(w, p.action, p.value); break;
     case 'group:new': newGroup(w, null); break;
     case 'group:rename': renameGroup(w, p.id, p.name); break;

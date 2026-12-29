@@ -5,9 +5,9 @@
   const address = $('address');
 
   let state = {
-    tabs: [], groups: [], activeId: null, url: '',
+    tabs: [], groups: [], splitTabIds: [], activeId: null, url: '',
     canBack: false, canForward: false, loading: false,
-    isPrivate: false, maximized: false, trackersBlocked: 0, blockerOn: true,
+    isPrivate: false, maximized: false, fullscreen: false, trackersBlocked: 0, blockerOn: true,
     theme: 'system',
     downloads: [],
   };
@@ -33,6 +33,7 @@
 
   function render() {
     document.body.classList.toggle('private', state.isPrivate);
+    document.body.classList.toggle('fullscreen', state.fullscreen);
     if (state.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = state.theme;
 
@@ -105,6 +106,7 @@
     const el = document.createElement('div');
     el.className = 'tab'
       + (tab.id === state.activeId ? ' active' : '')
+      + (state.splitTabIds.includes(tab.id) ? ' split-active' : '')
       + (group ? ' grouped' : '')
       + (tab.hibernated ? ' hibernated' : '');
     if (group) el.style.setProperty('--gc', group.color);
@@ -239,6 +241,71 @@
   $('forward').addEventListener('click', () => send('nav', { action: 'forward' }));
   $('reload').addEventListener('click', () => send('nav', { action: state.loading ? 'stop' : 'reload' }));
   $('new-tab').addEventListener('click', () => send('tab:new'));
+  const splitDialog = $('split-dialog');
+  const splitTabList = $('split-tab-list');
+  const splitSelectionCount = $('split-selection-count');
+  const splitApply = $('split-apply');
+  let splitSelection = new Set();
+
+  function updateSplitSelection() {
+    const count = splitSelection.size;
+    splitSelectionCount.textContent = count < 2
+      ? 'Select at least two tabs'
+      : `${count} tabs selected`;
+    splitApply.disabled = count < 2;
+  }
+
+  function openSplitDialog() {
+    splitSelection = new Set(state.splitTabIds.length
+      ? state.splitTabIds
+      : (state.activeId === null ? [] : [state.activeId]));
+    splitTabList.replaceChildren();
+    for (const tab of state.tabs) {
+      const label = document.createElement('label');
+      label.className = 'split-tab-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = splitSelection.has(tab.id);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) splitSelection.add(tab.id);
+        else splitSelection.delete(tab.id);
+        updateSplitSelection();
+      });
+      const title = document.createElement('span');
+      title.textContent = tab.title || 'New Tab';
+      label.append(checkbox, title);
+      splitTabList.append(label);
+    }
+    $('split-exit').hidden = state.splitTabIds.length < 2;
+    splitDialog.hidden = false;
+    send('split:picker', { open: true });
+    updateSplitSelection();
+    $('split-cancel').focus();
+  }
+
+  function closeSplitDialog() {
+    splitDialog.hidden = true;
+    send('split:picker', { open: false });
+    $('split-screen').focus();
+  }
+
+  $('split-screen').addEventListener('click', openSplitDialog);
+  $('split-close').addEventListener('click', closeSplitDialog);
+  $('split-cancel').addEventListener('click', closeSplitDialog);
+  splitDialog.addEventListener('click', (event) => {
+    if (event.target === splitDialog) closeSplitDialog();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !splitDialog.hidden) closeSplitDialog();
+  });
+  splitApply.addEventListener('click', () => {
+    send('split:start', { tabIds: [...splitSelection] });
+    closeSplitDialog();
+  });
+  $('split-exit').addEventListener('click', () => {
+    send('split:exit');
+    closeSplitDialog();
+  });
   $('downloads-button').addEventListener('click', () => send('open-downloads'));
   $('group-tab').addEventListener('click', () => send('group:new-active'));
   $('settings').addEventListener('click', () => send('open-settings'));
