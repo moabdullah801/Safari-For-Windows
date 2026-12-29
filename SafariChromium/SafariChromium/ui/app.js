@@ -3,6 +3,19 @@
   const $ = (id) => document.getElementById(id);
   const tabsEl = $('tabs');
   const address = $('address');
+  const optionalToolbarButtons = {
+    shield: 'shield',
+    downloads: 'downloads-button',
+    extensions: 'extensions',
+    print: 'print',
+    bookmark: 'bookmark',
+    passwords: 'passwords',
+    group: 'group-tab',
+    more: 'dots',
+    split: 'split-screen',
+    private: 'private-tab',
+    newtab: 'new-tab',
+  };
 
   let state = {
     tabs: [], groups: [], splitTabIds: [], activeId: null, url: '',
@@ -10,6 +23,8 @@
     isPrivate: false, maximized: false, fullscreen: false, trackersBlocked: 0, blockerOn: true,
     extensionWebRequestCompatibilityMode: false,
     theme: 'system',
+    liquidGlass: false,
+    visibleToolbarButtons: Object.keys(optionalToolbarButtons),
     downloads: [],
   };
   let editingGroup = false; // don't rebuild the tab strip while a group is being renamed
@@ -35,6 +50,12 @@
   function render() {
     document.body.classList.toggle('private', state.isPrivate);
     document.body.classList.toggle('fullscreen', state.fullscreen);
+    document.body.classList.toggle('liquid-glass', state.liquidGlass);
+    document.documentElement.classList.toggle('liquid-glass', state.liquidGlass);
+    const visibleToolbarButtons = new Set(state.visibleToolbarButtons || []);
+    for (const [name, id] of Object.entries(optionalToolbarButtons)) {
+      $(id).hidden = !visibleToolbarButtons.has(name);
+    }
     if (state.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = state.theme;
 

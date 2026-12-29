@@ -1,7 +1,37 @@
 (() => {
   const query = new URLSearchParams(location.search);
   const theme = query.get('theme') || 'system';
+  const background = query.get('background') || 'aurora';
+  const backgroundColor = query.get('backgroundColor') || '#f3f5f4';
   if (theme !== 'system') document.documentElement.dataset.theme = theme;
+  document.body.dataset.startBackground = ['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color'].includes(background)
+    ? background
+    : 'aurora';
+
+  if (background === 'custom-color' && /^#[\da-f]{6}$/i.test(backgroundColor)) {
+    const colorImage = document.getElementById('custom-color-background');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="${backgroundColor}"/></svg>`;
+    colorImage.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    colorImage.hidden = false;
+  }
+
+  const backgroundImage = query.get('backgroundImage') || '';
+  if (backgroundImage) {
+    try {
+      const imageURL = new URL(backgroundImage);
+      if (imageURL.protocol === 'file:' && /\.(png|jpe?g|webp|gif)$/i.test(imageURL.pathname)) {
+        const wallpaper = document.getElementById('wallpaper-background');
+        wallpaper.addEventListener('error', () => {
+          console.error('Could not load the selected Start Page background image.');
+          wallpaper.hidden = true;
+        }, { once: true });
+        wallpaper.src = imageURL.href;
+        wallpaper.hidden = false;
+      }
+    } catch (error) {
+      console.error('Could not load the selected Start Page background image:', error);
+    }
+  }
 
   const engines = {
     google: ['Google', 'https://www.google.com/search'],

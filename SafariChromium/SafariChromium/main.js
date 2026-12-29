@@ -21,6 +21,15 @@ const LOAD_FAILED_PAGE = path.join(__dirname, 'ui', 'load-failed.html');
 const OFFLINE_GAME_PATH = app.isPackaged
   ? path.join(process.resourcesPath, '26.3-wasm.html')
   : path.resolve(__dirname, '..', '..', '26.3-wasm.html');
+const START_PAGE_BACKGROUNDS = new Set(['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color']);
+const TOOLBAR_BUTTONS = new Set([
+  'shield', 'downloads', 'extensions', 'print', 'bookmark', 'passwords',
+  'group', 'more', 'split', 'private', 'newtab',
+]);
+const DEFAULT_TOOLBAR_BUTTONS = [...TOOLBAR_BUTTONS];
+const START_PAGE_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+const supportsAcrylicMaterial = process.platform === 'win32'
+  && Number(os.release().split('.')[2]) >= 22621;
 const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'safari://newtab';
@@ -32,6 +41,11 @@ const SEARCH_ENGINES = {
 const GROUP_COLORS = ['#ff453a', '#ff9f0a', '#ffd60a', '#32d74b', '#64d2ff', '#0a84ff', '#bf5af2', '#ff375f'];
 const SETTINGS_DEFAULTS = {
   theme: 'system',
+  startPageBackground: 'aurora',
+  startPageBackgroundColor: '#f3f5f4',
+  startPageBackgroundImage: '',
+  liquidGlass: false,
+  visibleToolbarButtons: DEFAULT_TOOLBAR_BUTTONS,
   searchEngine: 'google',
   startupTabs: [],
   javascriptEnabled: true,
@@ -84,7 +98,10 @@ let updateCheckPromise = null;
 let updatePromptOpen = false;
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
-let settings = { ...SETTINGS_DEFAULTS };
+let settings = {
+  ...SETTINGS_DEFAULTS,
+  visibleToolbarButtons: [...DEFAULT_TOOLBAR_BUTTONS],
+};
 try {
   const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
   settings = { ...settings, ...saved };
@@ -94,6 +111,23 @@ if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme ==
 } else {
   settings.theme = SETTINGS_DEFAULTS.theme;
 }
+if (!START_PAGE_BACKGROUNDS.has(settings.startPageBackground)) {
+  settings.startPageBackground = SETTINGS_DEFAULTS.startPageBackground;
+}
+if (typeof settings.startPageBackgroundColor !== 'string' || !/^#[\da-f]{6}$/i.test(settings.startPageBackgroundColor)) {
+  settings.startPageBackgroundColor = SETTINGS_DEFAULTS.startPageBackgroundColor;
+}
+if (typeof settings.startPageBackgroundImage !== 'string') settings.startPageBackgroundImage = '';
+if (settings.startPageBackgroundImage) {
+  settings.startPageBackgroundImage = path.resolve(settings.startPageBackgroundImage);
+  if (!START_PAGE_IMAGE_EXTENSIONS.has(path.extname(settings.startPageBackgroundImage).toLowerCase())) {
+    settings.startPageBackgroundImage = '';
+  }
+}
+if (typeof settings.liquidGlass !== 'boolean') settings.liquidGlass = SETTINGS_DEFAULTS.liquidGlass;
+settings.visibleToolbarButtons = Array.isArray(settings.visibleToolbarButtons)
+  ? [...new Set(settings.visibleToolbarButtons.filter((id) => TOOLBAR_BUTTONS.has(id)))]
+  : [...DEFAULT_TOOLBAR_BUTTONS];
 if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) settings.searchEngine = 'google';
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
@@ -740,6 +774,11 @@ function normalizeInput(input) {
   return SEARCH_ENGINES[settings.searchEngine] + encodeURIComponent(text);
 }
 
+function startPageBackgroundImageURL() {
+  const imagePath = settings.startPageBackgroundImage;
+  return imagePath && fs.existsSync(imagePath) ? pathToFileURL(imagePath).href : '';
+}
+
 function loadTabURL(tab, url) {
   tab.failedURL = null;
   if (tab.ses === session.defaultSession && !tab.extensionsReady) {
@@ -775,7 +814,13 @@ function loadTabURL(tab, url) {
     tab.isStartPage = true;
     tab.url = HOME_PAGE;
     wc.loadFile(path.join(__dirname, 'ui', 'start.html'), {
-      query: { theme: settings.theme, search: settings.searchEngine },
+      query: {
+        theme: settings.theme,
+        search: settings.searchEngine,
+        background: settings.startPageBackground,
+        backgroundColor: settings.startPageBackgroundColor,
+        backgroundImage: startPageBackgroundImageURL(),
+      },
     }).catch(() => {});
     return;
   }
@@ -836,7 +881,13 @@ function createWindow({ isPrivate = false, url } = {}) {
     minHeight: 420,
     frame: false,
     icon: path.join(__dirname, 'assets', 'safari.ico'),
-    backgroundColor: isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6',
+    backgroundColor: supportsAcrylicMaterial && settings.liquidGlass
+      ? '#00000000'
+      : (isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6'),
+    ...(supportsAcrylicMaterial ? {
+      transparent: true,
+      backgroundMaterial: settings.liquidGlass ? 'acrylic' : 'none',
+    } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -1730,6 +1781,8 @@ function push(w) {
     blockerOn: settings.adBlockEnabled && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
+    liquidGlass: settings.liquidGlass,
+    visibleToolbarButtons: settings.visibleToolbarButtons,
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
       hibernated: !!t.hibernated, isPrivate: t.isPrivate, isPinned: !!t.isPinned,
@@ -2145,6 +2198,23 @@ ipcMain.handle('settings:get', (event) => {
   };
 });
 
+ipcMain.handle('settings:pick-start-image', async (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const options = {
+    title: 'Choose a Start Page Background',
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+  };
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const selection = owner
+    ? await dialog.showOpenDialog(owner, options)
+    : await dialog.showOpenDialog(options);
+  if (selection.canceled) return { ok: true, canceled: true };
+  const filePath = selection.filePaths[0];
+  if (!filePath) return { ok: false, error: 'No background image was selected.' };
+  return { ok: true, filePath };
+});
+
 ipcMain.handle('history:list', (event) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   return { ok: true, history: history.slice().reverse() };
@@ -2333,6 +2403,42 @@ ipcMain.handle('startpage:open-pinned-extension', async (event, extensionId) => 
 ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   const previous = { ...settings };
+  let startPageBackgroundImage = settings.startPageBackgroundImage;
+  const validBackgroundColor = typeof updates.startPageBackgroundColor === 'string'
+    && /^#[\da-f]{6}$/i.test(updates.startPageBackgroundColor);
+  let visibleToolbarButtons = settings.visibleToolbarButtons;
+  if (Object.hasOwn(updates, 'startPageBackground')
+      && !START_PAGE_BACKGROUNDS.has(updates.startPageBackground)) {
+    return { ok: false, saved: false, error: 'Choose a supported Start Page background.' };
+  }
+  if (Object.hasOwn(updates, 'startPageBackgroundColor')
+      && !validBackgroundColor) {
+    return { ok: false, saved: false, error: 'Choose a valid six-digit background color.' };
+  }
+  if (Object.hasOwn(updates, 'startPageBackgroundImage')) {
+    if (typeof updates.startPageBackgroundImage !== 'string' || updates.startPageBackgroundImage.length > 4096) {
+      return { ok: false, saved: false, error: 'Choose a supported background image.' };
+    }
+    if (!updates.startPageBackgroundImage) {
+      startPageBackgroundImage = '';
+    } else {
+      startPageBackgroundImage = path.resolve(updates.startPageBackgroundImage);
+      if (!START_PAGE_IMAGE_EXTENSIONS.has(path.extname(startPageBackgroundImage).toLowerCase())) {
+        return { ok: false, saved: false, error: 'Choose a PNG, JPEG, WebP, or GIF image.' };
+      }
+      let isFile = false;
+      try { isFile = fs.statSync(startPageBackgroundImage).isFile(); } catch (_) { /* report a missing file below */ }
+      if (!isFile) return { ok: false, saved: false, error: 'The selected background image is no longer available.' };
+    }
+  }
+  if (Object.hasOwn(updates, 'visibleToolbarButtons')
+      && (!Array.isArray(updates.visibleToolbarButtons)
+        || updates.visibleToolbarButtons.some((id) => !TOOLBAR_BUTTONS.has(id)))) {
+    return { ok: false, saved: false, error: 'The selected toolbar buttons are invalid.' };
+  }
+  if (Object.hasOwn(updates, 'visibleToolbarButtons')) {
+    visibleToolbarButtons = [...new Set(updates.visibleToolbarButtons)];
+  }
   if (Object.hasOwn(updates, 'startupTabs')) {
     if (!Array.isArray(updates.startupTabs)) {
       return { ok: false, saved: false, error: 'Startup tabs must be a list of website addresses.' };
@@ -2343,9 +2449,15 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     }
     settings.startupTabs = startupTabs;
   }
+  if (Object.hasOwn(updates, 'startPageBackground')) settings.startPageBackground = updates.startPageBackground;
+  if (Object.hasOwn(updates, 'startPageBackgroundColor')) {
+    settings.startPageBackgroundColor = updates.startPageBackgroundColor.toLowerCase();
+  }
+  if (Object.hasOwn(updates, 'startPageBackgroundImage')) settings.startPageBackgroundImage = startPageBackgroundImage;
+  settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2359,6 +2471,15 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   const startupTabsChanged = JSON.stringify(previous.startupTabs || []) !== JSON.stringify(settings.startupTabs);
 
   const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled;
+  if (supportsAcrylicMaterial && previous.liquidGlass !== settings.liquidGlass) {
+    for (const browserWindow of windows) {
+      if (browserWindow.win.isDestroyed()) continue;
+      browserWindow.win.setBackgroundMaterial(settings.liquidGlass ? 'acrylic' : 'none');
+      browserWindow.win.setBackgroundColor(settings.liquidGlass
+        ? '#00000000'
+        : (browserWindow.isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6'));
+    }
+  }
   if (previous.adBlockEnabled && !settings.adBlockEnabled) {
     trackersBlocked = 0;
     lastBlockedSent = -1;
@@ -2367,9 +2488,13 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     windows.forEach((browserWindow) => browserWindow.tabs.slice().forEach((tab) => {
       reloadTabWithSettings(browserWindow, tab);
     }));
-  } else if (previous.theme !== settings.theme || previous.searchEngine !== settings.searchEngine) {
+  } else if (previous.theme !== settings.theme
+      || previous.searchEngine !== settings.searchEngine
+      || previous.startPageBackground !== settings.startPageBackground
+      || previous.startPageBackgroundColor !== settings.startPageBackgroundColor
+      || previous.startPageBackgroundImage !== settings.startPageBackgroundImage) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
-      if (tab.isStartPage) loadTabURL(tab, HOME_PAGE);
+      if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);
     }));
   }
   windows.forEach(push);

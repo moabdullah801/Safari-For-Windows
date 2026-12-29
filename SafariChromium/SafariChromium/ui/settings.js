@@ -40,7 +40,14 @@
       updates[control.dataset.setting] = value;
     }
     updates.startupTabs = startupTabs.slice();
+    updates.visibleToolbarButtons = [...document.querySelectorAll('[data-toolbar-button]:checked')]
+      .map((control) => control.dataset.toolbarButton);
     return updates;
+  }
+
+  function updateThemeControlState() {
+    $('#start-page-color-row').hidden = $('#start-page-background').value !== 'custom-color';
+    $('#remove-start-page-image').disabled = !$('#start-page-background-image').value;
   }
 
   function settingsValueEqual(value, savedValue) {
@@ -166,6 +173,13 @@
       if (control.type === 'checkbox') control.checked = !!value;
       else control.value = String(value);
     }
+    const visibleToolbarButtons = new Set(Array.isArray(settings.visibleToolbarButtons)
+      ? settings.visibleToolbarButtons
+      : [...document.querySelectorAll('[data-toolbar-button]')].map((control) => control.dataset.toolbarButton));
+    for (const control of document.querySelectorAll('[data-toolbar-button]')) {
+      control.checked = visibleToolbarButtons.has(control.dataset.toolbarButton);
+    }
+    updateThemeControlState();
     startupTabs = Array.isArray(settings.startupTabs) ? settings.startupTabs.slice() : [];
     $('#startup-tab-input').disabled = false;
     $('#startup-tab-form button').disabled = false;
@@ -178,6 +192,7 @@
   for (const control of settingControls) {
     const handleSettingChange = () => {
       updateDirtyState();
+      if (control.dataset.setting === 'startPageBackground') updateThemeControlState();
       if (['memoryBudgetGB', 'backgroundPolicy', 'backgroundSuspendMinutes'].includes(control.dataset.setting)) {
         updatePerformanceReadout();
       }
@@ -185,6 +200,37 @@
     control.addEventListener('input', handleSettingChange);
     control.addEventListener('change', handleSettingChange);
   }
+
+  for (const control of document.querySelectorAll('[data-toolbar-button]')) {
+    control.addEventListener('change', updateDirtyState);
+  }
+
+  $('#choose-start-page-image').addEventListener('click', async () => {
+    const button = $('#choose-start-page-image');
+    button.disabled = true;
+    try {
+      const result = await window.browser.settings.pickStartPageImage();
+      if (!result.ok) {
+        setStatus(settingsStatus, result.error || 'Could not choose a background image.', true);
+        return;
+      }
+      if (result.canceled) return;
+      $('#start-page-background-image').value = result.filePath;
+      updateThemeControlState();
+      updateDirtyState();
+    } catch (error) {
+      console.error('Could not choose a Start Page image:', error);
+      setStatus(settingsStatus, 'Could not choose a background image.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $('#remove-start-page-image').addEventListener('click', () => {
+    $('#start-page-background-image').value = '';
+    updateThemeControlState();
+    updateDirtyState();
+  });
 
   async function updatePerformanceReadout() {
     if (activeSettingsTab !== 'performance') return;

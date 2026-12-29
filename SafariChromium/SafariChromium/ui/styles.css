@@ -11,6 +11,15 @@
   --tab: #e4e4e7;
   --tab-active: #ffffff;
   --hover: rgba(0, 0, 0, 0.07);
+  --glass-chrome: linear-gradient(125deg, rgba(255, 255, 255, 0.72), rgba(212, 231, 255, 0.5) 38%, rgba(245, 224, 255, 0.45) 72%, rgba(255, 255, 255, 0.62));
+  --glass-border: rgba(255, 255, 255, 0.56);
+  --glass-shadow: 0 8px 26px rgba(20, 35, 60, 0.12), inset 0 1px rgba(255, 255, 255, 0.68);
+  --glass-field: rgba(255, 255, 255, 0.42);
+  --glass-field-border: rgba(255, 255, 255, 0.66);
+  --glass-field-shadow: inset 0 1px rgba(255, 255, 255, 0.58), 0 2px 8px rgba(30, 45, 70, 0.08);
+  --glass-tab: rgba(255, 255, 255, 0.3);
+  --glass-tab-border: rgba(255, 255, 255, 0.32);
+  --glass-tab-active: rgba(255, 255, 255, 0.72);
   color-scheme: light;
 }
 
@@ -24,6 +33,15 @@
   --tab: #1c1c1e;
   --tab-active: #3a3a3c;
   --hover: rgba(255, 255, 255, 0.1);
+  --glass-chrome: linear-gradient(125deg, rgba(66, 75, 96, 0.82), rgba(46, 67, 94, 0.74) 38%, rgba(76, 57, 91, 0.72) 72%, rgba(54, 61, 80, 0.82));
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 8px 26px rgba(0, 0, 0, 0.24), inset 0 1px rgba(255, 255, 255, 0.2);
+  --glass-field: rgba(16, 20, 30, 0.34);
+  --glass-field-border: rgba(255, 255, 255, 0.18);
+  --glass-field-shadow: inset 0 1px rgba(255, 255, 255, 0.1);
+  --glass-tab: rgba(12, 17, 26, 0.36);
+  --glass-tab-border: rgba(255, 255, 255, 0.12);
+  --glass-tab-active: rgba(87, 100, 128, 0.72);
   color-scheme: dark;
 }
 
@@ -38,6 +56,15 @@
     --tab: #1c1c1e;
     --tab-active: #3a3a3c;
     --hover: rgba(255, 255, 255, 0.1);
+    --glass-chrome: linear-gradient(125deg, rgba(66, 75, 96, 0.82), rgba(46, 67, 94, 0.74) 38%, rgba(76, 57, 91, 0.72) 72%, rgba(54, 61, 80, 0.82));
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-shadow: 0 8px 26px rgba(0, 0, 0, 0.24), inset 0 1px rgba(255, 255, 255, 0.2);
+    --glass-field: rgba(16, 20, 30, 0.34);
+    --glass-field-border: rgba(255, 255, 255, 0.18);
+    --glass-field-shadow: inset 0 1px rgba(255, 255, 255, 0.1);
+    --glass-tab: rgba(12, 17, 26, 0.36);
+    --glass-tab-border: rgba(255, 255, 255, 0.12);
+    --glass-tab-active: rgba(87, 100, 128, 0.72);
     color-scheme: dark;
   }
 }
@@ -53,6 +80,15 @@ body.private {
   --tab: #141418;
   --tab-active: #2c2c31;
   --hover: rgba(255, 255, 255, 0.1);
+  --glass-chrome: linear-gradient(125deg, rgba(66, 75, 96, 0.82), rgba(46, 67, 94, 0.74) 38%, rgba(76, 57, 91, 0.72) 72%, rgba(54, 61, 80, 0.82));
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 8px 26px rgba(0, 0, 0, 0.24), inset 0 1px rgba(255, 255, 255, 0.2);
+  --glass-field: rgba(16, 20, 30, 0.34);
+  --glass-field-border: rgba(255, 255, 255, 0.18);
+  --glass-field-shadow: inset 0 1px rgba(255, 255, 255, 0.1);
+  --glass-tab: rgba(12, 17, 26, 0.36);
+  --glass-tab-border: rgba(255, 255, 255, 0.12);
+  --glass-tab-active: rgba(87, 100, 128, 0.72);
 }
 
 * { box-sizing: border-box; }
@@ -67,6 +103,8 @@ html, body {
   font-size: 13px;
   user-select: none;
 }
+html.liquid-glass,
+html.liquid-glass body { background: transparent; }
 
 button, input { font: inherit; -webkit-app-region: no-drag; }
 
@@ -136,6 +174,8 @@ svg.dots { fill: currentColor; stroke: none; }
   flex: none;
 }
 body.private .private-badge { display: inline-block; }
+
+[hidden] { display: none !important; }
 
 /* Address pill */
 .address-wrap {
@@ -229,6 +269,28 @@ body.private .private-badge { display: inline-block; }
 .icon-btn { position: relative; }
 .icon-btn.has-downloads svg { color: var(--accent); }
 .icon-btn.has-flagged-download svg { color: #d64538; }
+
+body.liquid-glass #chrome {
+  background: var(--glass-chrome);
+  border-bottom-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
+body.liquid-glass .toolbar,
+body.liquid-glass .tabs-row { background: transparent; }
+body.liquid-glass .address-wrap {
+  background: var(--glass-field);
+  border-color: var(--glass-field-border);
+  box-shadow: var(--glass-field-shadow);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+body.liquid-glass .tab {
+  background: var(--glass-tab);
+  border: 1px solid var(--glass-tab-border);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+body.liquid-glass .tab.active { background: var(--glass-tab-active); }
 
 /* ---------- tab strip ---------- */
 .tabs-row {

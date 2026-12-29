@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('browser', {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     save: (updates) => ipcRenderer.invoke('settings:save', updates),
+    pickStartPageImage: () => ipcRenderer.invoke('settings:pick-start-image'),
     samplePerformance: () => ipcRenderer.invoke('performance:sample'),
     recommendPerformance: () => ipcRenderer.invoke('performance:recommend'),
     checkUpdates: () => ipcRenderer.invoke('updates:check'),

@@ -15,6 +15,7 @@
 
   <nav class="settings-tabs" role="tablist" aria-label="Settings categories">
     <button class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="theme">Theme</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="startup">Startup</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="history">History</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="performance">Performance</button>
@@ -22,11 +23,60 @@
   </nav>
 
   <main>
-    <section class="settings-section" data-settings-panel="general">
-      <h2>Appearance</h2>
+    <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2>App appearance</h2>
       <label class="select-row" for="theme"><span>App appearance</span>
         <select id="theme" data-setting="theme"><option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2>Start Page background</h2>
+      <label class="select-row" for="start-page-background"><span>Background style</span>
+        <select id="start-page-background" data-setting="startPageBackground">
+          <option value="aurora">Aurora</option>
+          <option value="ocean">Ocean</option>
+          <option value="sunset">Sunset</option>
+          <option value="forest">Forest</option>
+          <option value="midnight">Midnight</option>
+          <option value="custom-color">Custom solid color</option>
+        </select>
+      </label>
+      <label id="start-page-color-row" class="select-row" for="start-page-background-color">
+        <span>Custom color</span>
+        <input id="start-page-background-color" type="color" data-setting="startPageBackgroundColor" aria-label="Custom Start Page background color">
+      </label>
+      <label class="select-row" for="start-page-background-image"><span>Background image</span>
+        <input id="start-page-background-image" type="text" data-setting="startPageBackgroundImage" readonly placeholder="No image selected">
+      </label>
+      <div class="data-actions">
+        <button id="choose-start-page-image" class="secondary-button" type="button">Choose image...</button>
+        <button id="remove-start-page-image" class="secondary-button" type="button">Remove image</button>
+      </div>
+      <p class="section-note">Choose a local PNG, JPEG, WebP, or GIF image. The image stays on this device.</p>
+    </section>
+
+    <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2>Toolbar appearance</h2>
+      <label class="toggle-row"><span><strong>Liquid Glass</strong><small>Use a translucent, blurred glass effect on the toolbar and tab strip</small></span><input type="checkbox" data-setting="liquidGlass"></label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2>Toolbar buttons</h2>
+      <p class="section-note">Choose which optional buttons to show. Navigation, Settings, and window controls stay visible.</p>
+      <div class="toolbar-button-grid">
+        <label><input type="checkbox" data-toolbar-button="shield"><span>Content blocker</span></label>
+        <label><input type="checkbox" data-toolbar-button="downloads"><span>Downloads</span></label>
+        <label><input type="checkbox" data-toolbar-button="extensions"><span>Extensions</span></label>
+        <label><input type="checkbox" data-toolbar-button="print"><span>Print</span></label>
+        <label><input type="checkbox" data-toolbar-button="bookmark"><span>Bookmark</span></label>
+        <label><input type="checkbox" data-toolbar-button="passwords"><span>Passwords</span></label>
+        <label><input type="checkbox" data-toolbar-button="group"><span>Group tab</span></label>
+        <label><input type="checkbox" data-toolbar-button="more"><span>More menu</span></label>
+        <label><input type="checkbox" data-toolbar-button="split"><span>Split screen</span></label>
+        <label><input type="checkbox" data-toolbar-button="private"><span>New private tab</span></label>
+        <label><input type="checkbox" data-toolbar-button="newtab"><span>New tab</span></label>
+      </div>
     </section>
 
     <section class="settings-section" data-settings-panel="general">
