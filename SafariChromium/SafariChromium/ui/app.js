@@ -52,9 +52,12 @@
       : '<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';
 
     $('shield').classList.toggle('off', !state.blockerOn);
+    $('shield').disabled = !!state.extensionWebRequestCompatibilityMode;
     $('shield').title = state.blockerOn
       ? `Content blocker on. Trackers blocked: ${state.trackersBlocked}. Click to turn off.`
-      : 'Content blocker is off. Click to turn on.';
+      : state.extensionWebRequestCompatibilityMode
+        ? 'Safari request filters are off to allow extension blockers.'
+        : 'Content blocker is off. Click to turn on.';
     $('shield-count').textContent = state.trackersBlocked;
     $('bookmark').classList.toggle('bookmarked', state.isBookmarked);
     $('bookmark').title = state.isBookmarked ? 'Remove bookmark' : 'Bookmark this page';

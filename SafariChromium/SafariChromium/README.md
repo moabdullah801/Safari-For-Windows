@@ -68,7 +68,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 
 ## uBlock Origin
 
-The extension is loaded with Electron's extension support, which only implements part of Chrome's extension API. uBlock Origin is a Manifest V2 extension that depends on `webRequest` blocking and on Chrome's tab APIs, so its network blocking, cosmetic filtering and popup may be partial or not work here. The host blocklist built from its lists works on its own, whether or not the extension loads.
+The extension is loaded with Electron's extension support, which only implements part of Chrome's extension API. uBlock Origin and other Manifest V2 blockers that depend on `chrome.webRequest` may need **Extension request-blocking compatibility** enabled in Advanced settings, followed by a restart. Electron's own `session.webRequest` handlers otherwise suppress extension request listeners. Enabling this mode turns off Safari's host-level request blocking, cookie filtering, and DNT/GPC header controls in regular windows. Manifest V3 `declarativeNetRequest` blockers remain unsupported.
 
 - Open the extension's settings from the "..." menu: Privacy, then "uBlock Origin Dashboard" (greyed out if the extension did not load).
 - If the extension fails to load, the reason is printed in the terminal when you run `npm start`.
@@ -76,7 +76,7 @@ The extension is loaded with Electron's extension support, which only implements
 
 ## Known limits
 
-- Only host-level rules are used from the filter lists. Path rules, resource-type rules and cosmetic (element hiding) filters need the extension.
+- Safari's fallback host blocklist uses only host-level rules. With extension request-blocking compatibility enabled, uBlock can apply its own supported filter rules instead; cosmetic filtering still depends on the extension.
 - There is no history panel yet. History is saved to `history.json` in the app data folder, and "Clear History" is in the "..." menu.
 - Passwords are not automatically captured; autofill requires choosing an entry. Import requires a CSV export from Chrome or Edge; direct profile migration is not implemented.
 - Passkey creation and selection depend on supported websites, Chromium WebAuthn, and Windows Hello or a security key. The app does not export or store passkey private keys.

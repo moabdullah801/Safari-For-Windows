@@ -34,6 +34,7 @@ const SETTINGS_DEFAULTS = {
   ublockEnabled: true,
   cookiesEnabled: true,
   cacheEnabled: true,
+  extensionWebRequestCompatibilityMode: false,
   extraExtensions: [],
   pinnedExtensions: [],
   downloadSafetyScanEnabled: true,
@@ -102,6 +103,10 @@ settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
 settings.pinnedExtensions = [...new Set(settings.pinnedExtensions.filter((id) => typeof id === 'string' && id.length <= 128))];
+if (typeof settings.extensionWebRequestCompatibilityMode !== 'boolean') {
+  settings.extensionWebRequestCompatibilityMode = false;
+}
+const extensionWebRequestCompatibilityModeAtLaunch = settings.extensionWebRequestCompatibilityMode;
 if (typeof settings.suppressUpdateNotices !== 'boolean') settings.suppressUpdateNotices = false;
 if (settings.cacheEnabled === false) app.commandLine.appendSwitch('disable-http-cache');
 if (!['auto', 2, 4, 6, 8].includes(settings.memoryBudgetGB)) settings.memoryBudgetGB = 'auto';
@@ -442,13 +447,40 @@ function configureSession(ses) {
     ElectronChromeExtensions.handleCRXProtocol(ses);
   }
 
-  ses.webRequest.onBeforeRequest((details, callback) => {
-    if (blockerOn && isTracker(details)) {
-      trackersBlocked += 1;
-      return callback({ cancel: true });
-    }
-    callback({ cancel: false });
-  });
+  // Electron's session.webRequest handlers suppress extension chrome.webRequest listeners.
+  // Keep Safari's filters in private sessions, where extensions are unavailable, and let
+  // extension blockers own requests in the opt-in compatibility mode.
+  if (ses !== session.defaultSession || !extensionWebRequestCompatibilityModeAtLaunch) {
+    ses.webRequest.onBeforeRequest((details, callback) => {
+      if (blockerOn && isTracker(details)) {
+        trackersBlocked += 1;
+        return callback({ cancel: true });
+      }
+      callback({ cancel: false });
+    });
+
+    ses.webRequest.onBeforeSendHeaders((details, callback) => {
+      if (!settings.cookiesEnabled) {
+        for (const name of Object.keys(details.requestHeaders)) {
+          if (['cookie', 'cookie2'].includes(name.toLowerCase())) delete details.requestHeaders[name];
+        }
+      }
+      if (settings.sendPrivacyHeaders) {
+        details.requestHeaders.DNT = '1';
+        details.requestHeaders['Sec-GPC'] = '1';
+      }
+      callback({ requestHeaders: details.requestHeaders });
+    });
+
+    ses.webRequest.onHeadersReceived((details, callback) => {
+      if (settings.cookiesEnabled) return callback({ responseHeaders: details.responseHeaders });
+      const responseHeaders = { ...details.responseHeaders };
+      for (const name of Object.keys(responseHeaders)) {
+        if (['set-cookie', 'set-cookie2'].includes(name.toLowerCase())) delete responseHeaders[name];
+      }
+      callback({ responseHeaders });
+    });
+  }
 
   const extensionLoads = [];
   if (settings.ublockEnabled) extensionLoads.push(loadUBlock(ses));
@@ -456,28 +488,6 @@ function configureSession(ses) {
     extensionLoads.push(loadUserExtensions(ses));
     extensionLoadPromises.set(ses, Promise.all(extensionLoads).then(() => publishPinnedExtensions()));
   }
-
-  ses.webRequest.onBeforeSendHeaders((details, callback) => {
-    if (!settings.cookiesEnabled) {
-      for (const name of Object.keys(details.requestHeaders)) {
-        if (['cookie', 'cookie2'].includes(name.toLowerCase())) delete details.requestHeaders[name];
-      }
-    }
-    if (settings.sendPrivacyHeaders) {
-      details.requestHeaders['DNT'] = '1';
-      details.requestHeaders['Sec-GPC'] = '1';
-    }
-    callback({ requestHeaders: details.requestHeaders });
-  });
-
-  ses.webRequest.onHeadersReceived((details, callback) => {
-    if (settings.cookiesEnabled) return callback({ responseHeaders: details.responseHeaders });
-    const responseHeaders = { ...details.responseHeaders };
-    for (const name of Object.keys(responseHeaders)) {
-      if (['set-cookie', 'set-cookie2'].includes(name.toLowerCase())) delete responseHeaders[name];
-    }
-    callback({ responseHeaders });
-  });
 
   ses.on('will-download', (event, item, webContents) => {
     handleDownload(ses, event, item, webContents);
@@ -1725,8 +1735,9 @@ function push(w) {
     downloads: [...downloads.values()]
       .filter((download) => download.isPrivate === isPrivate)
       .map((download) => downloadSnapshot(download, isPrivate)),
-    trackersBlocked,
-    blockerOn,
+    trackersBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackersBlocked,
+    blockerOn: blockerOn && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
+    extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
@@ -1868,20 +1879,30 @@ function bookmarkItems(w) {
 
 function privacyItems(w) {
   const ublockId = ublockIds.get(w.ses);
+  const safariRequestFiltersEnabled = privateContext(w, activeTab(w))
+    || !extensionWebRequestCompatibilityModeAtLaunch;
   return [
-    {
+    ...(safariRequestFiltersEnabled ? [{
       label: 'Block Trackers and Ads',
       type: 'checkbox',
       checked: blockerOn,
       click: () => toggleBlocker(),
-    },
-    { label: `Trackers blocked: ${trackersBlocked}`, enabled: false },
+    }] : [{
+      label: 'Safari request filters are off for extension blockers',
+      enabled: false,
+    }]),
+    { label: `Trackers blocked: ${safariRequestFiltersEnabled ? trackersBlocked : 0}`, enabled: false },
     {
       label: 'uBlock Origin Dashboard',
       enabled: !!ublockId,
       click: () => w && ublockId && createTab(w, `chrome-extension://${ublockId}/dashboard.html`),
     },
-    { label: 'Do Not Track and Global Privacy Control: On', enabled: false },
+    {
+      label: safariRequestFiltersEnabled
+        ? 'Do Not Track and Global Privacy Control: On'
+        : 'Cookie filtering and DNT/GPC headers are off in extension blocker mode',
+      enabled: false,
+    },
     { type: 'separator' },
     {
       label: 'Clear History',
@@ -2329,7 +2350,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   }
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'ublockEnabled', 'cookiesEnabled', 'cacheEnabled', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
+  for (const key of ['javascriptEnabled', 'ublockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2367,14 +2388,18 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     }));
   }
   windows.forEach(push);
+  const extensionRequestModeChanged = previous.extensionWebRequestCompatibilityMode
+    !== settings.extensionWebRequestCompatibilityMode;
   return {
     ok: saved,
     saved,
     ublockLoadFailed,
     startupTabsChanged,
+    extensionRequestModeChanged,
     restartRequired: previous.webAssemblyEnabled !== settings.webAssemblyEnabled
       || previous.hardwareAcceleration !== settings.hardwareAcceleration
-      || previous.cacheEnabled !== settings.cacheEnabled,
+      || previous.cacheEnabled !== settings.cacheEnabled
+      || extensionRequestModeChanged,
   };
 });
 
