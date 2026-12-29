@@ -5,6 +5,7 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 ## What's included
 
 - **Safari-inspired start page:** persistent favorites you can add or remove, plus a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
+- **Connection failures:** when a website cannot load, Safari offers a retry and an offline game while you wait.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.
 - **Tab context menu:** right-click a tab to mute, duplicate, pin, refresh, close, manage its group, or change split-screen membership.
@@ -60,6 +61,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 | `login-preload.js` | Detects focused login fields and sends coordinates only to the main process |
 | `ui/index.html`, `ui/styles.css`, `ui/app.js` | Toolbar and tab strip |
 | `ui/start.html`, `ui/start.css`, `ui/start.js` | Safari-inspired new-tab page |
+| `ui/load-failed.html`, `ui/load-failed.css`, `ui/load-failed.js` | Connection failure screen and offline game link |
 | `ui/settings.html`, `ui/settings.css`, `ui/settings.js` | Preferences, site data, and password vault UI |
 | `ui/extensions.html`, `ui/extensions.css`, `ui/extensions.js` | Extension manager |
 | `assets/safari-night.svg`, `assets/safari.ico` | Original compass mark for the start page and Windows shortcut |

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
-const { fileURLToPath } = require('url');
+const { fileURLToPath, pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
 const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
@@ -17,6 +17,10 @@ const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match sty
 const visibleChromeHeight = (w) => w.win.isFullScreen() ? 0 : CHROME_HEIGHT;
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
 const CRX_EXTENSION_ROOT = path.join(app.getPath('userData'), 'crx-extensions');
+const LOAD_FAILED_PAGE = path.join(__dirname, 'ui', 'load-failed.html');
+const OFFLINE_GAME_PATH = app.isPackaged
+  ? path.join(process.resourcesPath, '26.3-wasm.html')
+  : path.resolve(__dirname, '..', '..', '26.3-wasm.html');
 const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'safari://newtab';
@@ -734,6 +738,7 @@ function normalizeInput(input) {
 }
 
 function loadTabURL(tab, url) {
+  tab.failedURL = null;
   if (tab.ses === session.defaultSession && !tab.extensionsReady) {
     const extensionsReady = extensionLoadPromises.get(tab.ses);
     if (extensionsReady) {
@@ -999,13 +1004,35 @@ function attachTabView(w, tab) {
   const startPagePath = path.join(__dirname, 'ui', 'start.html');
   const onNavigate = (_e, newUrl) => {
     let isStartPage = false;
-    try { isStartPage = fileURLToPath(newUrl) === startPagePath; } catch (_) { /* external URL */ }
+    let isLoadFailedPage = false;
+    try {
+      const navigatedPath = fileURLToPath(newUrl);
+      isStartPage = navigatedPath === startPagePath;
+      isLoadFailedPage = navigatedPath === LOAD_FAILED_PAGE;
+    } catch (_) { /* external URL */ }
     tab.isStartPage = isStartPage;
-    tab.url = tab.isStartPage ? HOME_PAGE : newUrl;
+    if (isLoadFailedPage) {
+      tab.url = tab.failedURL || HOME_PAGE;
+    } else {
+      tab.failedURL = null;
+      tab.url = tab.isStartPage ? HOME_PAGE : newUrl;
+    }
     push(w);
   };
   wc.on('did-navigate', onNavigate);
   wc.on('did-navigate-in-page', onNavigate);
+  wc.on('did-fail-load', (_event, errorCode, _errorDescription, failedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || !/^https?:\/\//i.test(failedURL)) return;
+    tab.failedURL = failedURL;
+    const query = {
+      url: failedURL,
+      game: fs.existsSync(OFFLINE_GAME_PATH) ? pathToFileURL(OFFLINE_GAME_PATH).href : '',
+      theme: settings.theme,
+    };
+    wc.loadFile(LOAD_FAILED_PAGE, { query }).catch((err) => {
+      console.warn('Could not show the page load failure screen:', err && err.message);
+    });
+  });
   wc.on('context-menu', (event, params) => showPageContextMenu(w, tab, event, params));
 }
 
@@ -1213,7 +1240,7 @@ function navigate(w, action, value) {
     case 'go': loadTabURL(tab, normalizeInput(value)); break;
     case 'back': if (navOf(wc).canGoBack()) navOf(wc).goBack(); break;
     case 'forward': if (navOf(wc).canGoForward()) navOf(wc).goForward(); break;
-    case 'reload': wc.reload(); break;
+    case 'reload': if (tab.failedURL) loadTabURL(tab, tab.failedURL); else wc.reload(); break;
     case 'stop': wc.stop(); break;
   }
 }

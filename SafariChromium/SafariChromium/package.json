@@ -57,6 +57,12 @@
       "!tools/**",
       "!extensions/ublock0/**"
     ],
+    "extraResources": [
+      {
+        "from": "../../26.3-wasm.html",
+        "to": "26.3-wasm.html"
+      }
+    ],
     "win": {
       "icon": "assets/safari.ico",
       "target": [

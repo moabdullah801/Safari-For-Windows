@@ -1,0 +1,121 @@
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #252525;
+  background: #f5f5f7;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  color: #f5f5f7;
+  background: #1c1c1e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+
+.failure-card {
+  width: min(100%, 520px);
+  text-align: center;
+}
+
+.icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 25px;
+  color: #ff453a;
+}
+
+.icon svg {
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #777;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(26px, 5vw, 34px);
+  font-weight: 650;
+  letter-spacing: -.03em;
+}
+
+.message {
+  margin: 12px 0 0;
+  color: #777;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.address {
+  max-width: 100%;
+  margin: 12px 0 0;
+  overflow: hidden;
+  color: #888;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 17px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: filter .15s ease, transform .15s ease;
+}
+
+.button:hover {
+  filter: brightness(.94);
+  transform: translateY(-1px);
+}
+
+.primary {
+  color: white;
+  background: #087cff;
+}
+
+.secondary {
+  color: #087cff;
+  background: transparent;
+  border-color: #087cff;
+}
+
+:root[data-theme="dark"] .eyebrow,
+:root[data-theme="dark"] .message,
+:root[data-theme="dark"] .address {
+  color: #a1a1a6;
+}
