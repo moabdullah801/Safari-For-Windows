@@ -112,10 +112,11 @@
     el.className = 'tab'
       + (tab.id === state.activeId ? ' active' : '')
       + (state.splitTabIds.includes(tab.id) ? ' split-active' : '')
+      + (tab.isPrivate ? ' private-tab' : '')
       + (group ? ' grouped' : '')
       + (tab.hibernated ? ' hibernated' : '');
     if (group) el.style.setProperty('--gc', group.color);
-    el.title = tab.hibernated ? `${tab.title} (reloads when selected)` : tab.title;
+    el.title = `${tab.title || 'New Tab'}${tab.isPrivate ? ' (Private)' : ''}${tab.hibernated ? ' (reloads when selected)' : ''}`;
     el.setAttribute('role', 'tab');
     el.dataset.tabId = String(tab.id);
     el.draggable = true;
@@ -246,6 +247,7 @@
   $('forward').addEventListener('click', () => send('nav', { action: 'forward' }));
   $('reload').addEventListener('click', () => send('nav', { action: state.loading ? 'stop' : 'reload' }));
   $('new-tab').addEventListener('click', () => send('tab:new'));
+  $('private-tab').addEventListener('click', () => send('tab:new-private'));
   const splitDialog = $('split-dialog');
   const splitTabList = $('split-tab-list');
   const splitSelectionCount = $('split-selection-count');

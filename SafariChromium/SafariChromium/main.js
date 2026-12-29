@@ -60,6 +60,7 @@ try {
 
 // Loaded uBlock Origin extension per session (null if it failed to load).
 const ublockIds = new WeakMap();
+const ublockLoadPromises = new WeakMap();
 const userExtensionIds = new WeakMap();
 const downloads = new Map();
 const downloadWindows = new Map();
@@ -187,15 +188,31 @@ function isTracker(details) {
 
 // Loads the bundled uBlock Origin extension into a session (best effort).
 async function loadUBlock(ses) {
-  if (!settings.ublockEnabled || ublockIds.has(ses)) return;
+  if (!settings.ublockEnabled) return false;
+  if (ublockIds.has(ses)) return true;
+  const pending = ublockLoadPromises.get(ses);
+  if (pending) return pending;
+
+  const loader = ses.extensions && ses.extensions.loadExtension ? ses.extensions : ses;
+  const loadPromise = (async () => {
+    try {
+      const ext = await loader.loadExtension(UBLOCK_DIR, { allowFileAccess: true });
+      if (!settings.ublockEnabled) {
+        loader.removeExtension(ext.id);
+        return false;
+      }
+      ublockIds.set(ses, ext.id);
+      return true;
+    } catch (err) {
+      console.warn('uBlock Origin extension did not load:', err && err.message);
+      return false;
+    }
+  })();
+  ublockLoadPromises.set(ses, loadPromise);
   try {
-    const loader = ses.extensions && ses.extensions.loadExtension
-      ? ses.extensions
-      : ses;
-    const ext = await loader.loadExtension(UBLOCK_DIR, { allowFileAccess: true });
-    ublockIds.set(ses, ext.id);
-  } catch (err) {
-    console.warn('uBlock Origin extension did not load:', err && err.message);
+    return await loadPromise;
+  } finally {
+    if (ublockLoadPromises.get(ses) === loadPromise) ublockLoadPromises.delete(ses);
   }
 }
 
@@ -203,7 +220,8 @@ function removeUBlock(ses) {
   const id = ublockIds.get(ses);
   if (!id) return;
   try {
-    ses.extensions.removeExtension(id);
+    const loader = ses.extensions && ses.extensions.removeExtension ? ses.extensions : ses;
+    loader.removeExtension(id);
     ublockIds.delete(ses);
   } catch (err) {
     console.warn('uBlock Origin could not be disabled:', err && err.message);
@@ -280,11 +298,12 @@ const flaggedDownloadExtensions = new Set([
 ]);
 
 function downloadOwner(ses, webContents) {
-  const browser = [...windows].find((candidate) => candidate.ses === ses
-    && candidate.tabs.some((tab) => tab.view.webContents === webContents));
+  const browser = [...windows].find((candidate) => candidate.tabs.some((tab) => tab.ses === ses
+    && tab.view && tab.view.webContents === webContents));
+  const tab = browser && browser.tabs.find((item) => item.view && item.view.webContents === webContents);
   return {
     window: browser ? browser.win : BrowserWindow.fromWebContents(webContents),
-    isPrivate: !!(browser && browser.isPrivate),
+    isPrivate: !!(browser && (browser.isPrivate || (tab && tab.isPrivate))),
   };
 }
 
@@ -512,9 +531,38 @@ function activeTab(w) {
   return w.tabs.find((t) => t.id === w.activeId) || null;
 }
 
+function privateContext(w, tab = activeTab(w)) {
+  return !!(w.isPrivate || (tab && tab.isPrivate));
+}
+
+function clearPrivateTabData(tab, w) {
+  if (!tab.isPrivate || w.isPrivate || tab.ses === w.ses) return;
+  tab.ses.clearStorageData().catch((err) => {
+    console.warn('Private tab storage could not be cleared:', err && err.message);
+  });
+  tab.ses.clearCache().catch((err) => {
+    console.warn('Private tab cache could not be cleared:', err && err.message);
+  });
+}
+
 function focusActiveTab(w) {
   const tab = activeTab(w);
   if (tab && tab.view) tab.view.webContents.focus();
+}
+
+function toggleFullscreen(w) {
+  w.win.setFullScreen(!w.win.isFullScreen());
+}
+
+function handleFullscreenInput(w, event, input) {
+  if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+  if (input.key === 'F11') {
+    event.preventDefault();
+    toggleFullscreen(w);
+  } else if (input.key === 'Escape' && w.win.isFullScreen()) {
+    event.preventDefault();
+    w.win.setFullScreen(false);
+  }
 }
 
 function safe(fn, fallback) {
@@ -622,8 +670,10 @@ function createWindow({ isPrivate = false, url } = {}) {
   win.on('maximize', () => { layout(w); push(w); });
   win.on('unmaximize', () => { layout(w); push(w); });
   win.on('focus', () => { setMenu(w); push(w); });
+  win.webContents.on('before-input-event', (event, input) => handleFullscreenInput(w, event, input));
   win.on('closed', () => {
     windows.delete(w);
+    for (const tab of w.tabs) clearPrivateTabData(tab, w);
     if (isPrivate) {
       // Private windows use an in-memory partition; clear anything left anyway.
       ses.clearStorageData().catch(() => {});
@@ -703,8 +753,15 @@ function setSplitPickerOpen(w, open) {
 }
 
 // ---------- tabs ----------
-function createTab(w, url, activateNow = true, userAgent) {
-  const tab = { id: nextTabId++, view: null, title: 'New Tab', url: '', favicon: '', loading: false, groupId: null, lastActivatedAt: Date.now(), hibernated: false, userAgent };
+function createTab(w, url, activateNow = true, userAgent, isPrivate = w.isPrivate) {
+  const id = nextTabId++;
+  const ses = isPrivate && !w.isPrivate ? session.fromPartition(`private-tab-${id}`) : w.ses;
+  if (ses !== w.ses) configureSession(ses);
+  const tab = {
+    id, view: null, title: 'New Tab', url: '', favicon: '', loading: false,
+    groupId: null, lastActivatedAt: Date.now(), hibernated: false, userAgent,
+    isPrivate: !!isPrivate, ses,
+  };
   w.tabs.push(tab);
   attachTabView(w, tab);
 
@@ -717,7 +774,7 @@ function createTab(w, url, activateNow = true, userAgent) {
 function attachTabView(w, tab) {
   tab.view = new WebContentsView({
     webPreferences: {
-      session: w.ses,
+      session: tab.ses,
       preload: path.join(__dirname, 'login-preload.js'),
       contextIsolation: true,
       sandbox: true,
@@ -727,10 +784,11 @@ function attachTabView(w, tab) {
   });
   const wc = tab.view.webContents;
   if (tab.userAgent) wc.setUserAgent(tab.userAgent);
+  wc.on('before-input-event', (event, input) => handleFullscreenInput(w, event, input));
 
   // Links that try to open a new window open a new tab instead.
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:/i.test(target)) createTab(w, target, true, tab.userAgent);
+    if (/^https?:/i.test(target)) createTab(w, target, true, tab.userAgent, tab.isPrivate);
     return { action: 'deny' };
   });
   wc.on('page-title-updated', (_e, title) => {
@@ -743,7 +801,7 @@ function attachTabView(w, tab) {
   wc.on('did-start-loading', () => { tab.loading = true; push(w); });
   wc.on('did-stop-loading', () => {
     tab.loading = false;
-    if (!w.isPrivate && /^https?:/i.test(tab.url)) recordHistory(tab.url, tab.title);
+    if (!w.isPrivate && !tab.isPrivate && /^https?:/i.test(tab.url)) recordHistory(tab.url, tab.title);
     push(w);
   });
   wc.on('focus', () => {
@@ -914,6 +972,7 @@ function closeTab(w, id) {
   }
   w.tabs.splice(index, 1);
   safe(() => tab.view && tab.view.webContents.close());
+  clearPrivateTabData(tab, w);
   regroup(w);
 
   if (wasSplit && w.splitTabIds.length >= 2) {
@@ -1106,7 +1165,8 @@ function openExtensionStore(w) {
 }
 
 function openDownloads(w) {
-  const existing = [...downloadWindows.values()].find((entry) => entry.isPrivate === w.isPrivate);
+  const isPrivate = privateContext(w);
+  const existing = [...downloadWindows.values()].find((entry) => entry.isPrivate === isPrivate);
   if (existing && !existing.win.isDestroyed()) {
     existing.win.focus();
     return;
@@ -1124,7 +1184,7 @@ function openDownloads(w) {
       sandbox: true,
     },
   });
-  const entry = { win, isPrivate: w.isPrivate, owner: w };
+  const entry = { win, isPrivate, owner: w };
   downloadWindows.set(win.webContents.id, entry);
   win.setBackgroundColor(settings.theme === 'dark' ? '#171d20' : '#f3f5f4');
   win.setMenuBarVisibility(false);
@@ -1302,9 +1362,10 @@ function showLoginPasswordMenu(w, tab, bounds = {}) {
 function push(w) {
   if (w.win.isDestroyed()) return;
   const tab = activeTab(w);
+  const isPrivate = privateContext(w, tab);
   const wc = tab ? tab.view.webContents : null;
   const state = {
-    isPrivate: w.isPrivate,
+    isPrivate,
     maximized: w.win.isMaximized(),
     fullscreen: w.win.isFullScreen(),
     activeId: w.activeId,
@@ -1315,13 +1376,14 @@ function push(w) {
     groups: w.groups,
     isBookmarked: !!(tab && bookmarks.some((bookmark) => bookmark.url === tab.url)),
     downloads: [...downloads.values()]
-      .filter((download) => download.isPrivate === w.isPrivate)
-      .map((download) => downloadSnapshot(download, w.isPrivate)),
+      .filter((download) => download.isPrivate === isPrivate)
+      .map((download) => downloadSnapshot(download, isPrivate)),
     trackersBlocked,
     blockerOn,
     theme: settings.theme,
     tabs: w.tabs.map((t) => ({
-      id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId, hibernated: !!t.hibernated,
+      id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
+      hibernated: !!t.hibernated, isPrivate: t.isPrivate,
     })),
     splitTabIds: w.splitTabIds,
   };
@@ -1405,7 +1467,7 @@ function pageContextMenuItems(w, tab, params) {
 
   if (webLink) {
     items.push(
-      { label: 'Open Link in New Tab', click: () => createTab(w, params.linkURL, true, tab.userAgent) },
+      { label: 'Open Link in New Tab', click: () => createTab(w, params.linkURL, true, tab.userAgent, tab.isPrivate) },
       { label: 'Open Link in This Tab', click: () => wc.loadURL(params.linkURL).catch(() => {}) },
       { label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) },
       { label: 'Download Linked File...', click: () => wc.downloadURL(params.linkURL) },
@@ -1415,7 +1477,7 @@ function pageContextMenuItems(w, tab, params) {
 
   if (params.mediaType === 'image' && params.srcURL) {
     items.push(
-      { label: 'Open Image in New Tab', click: () => createTab(w, params.srcURL) },
+      { label: 'Open Image in New Tab', click: () => createTab(w, params.srcURL, true, tab.userAgent, tab.isPrivate) },
       { label: 'Copy Image', click: () => wc.copyImageAt(params.x, params.y) },
       { label: 'Save Image...', click: () => wc.downloadURL(params.srcURL) },
       { type: 'separator' },
@@ -1438,7 +1500,7 @@ function pageContextMenuItems(w, tab, params) {
     const selection = params.selectionText;
     items.push(
       { label: 'Copy', click: () => clipboard.writeText(selection) },
-      { label: `Search for “${selection.slice(0, 40)}”`, click: () => createTab(w, SEARCH_ENGINES[settings.searchEngine] + encodeURIComponent(selection)) },
+      { label: `Search for “${selection.slice(0, 40)}”`, click: () => createTab(w, SEARCH_ENGINES[settings.searchEngine] + encodeURIComponent(selection), true, tab.userAgent, tab.isPrivate) },
       { type: 'separator' },
     );
   }
@@ -1553,8 +1615,7 @@ function menuTemplate(w) {
         { type: 'separator' },
         {
           label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
-          accelerator: 'F11',
-          click: () => w.win.setFullScreen(!w.win.isFullScreen()),
+          click: () => toggleFullscreen(w),
         },
         ...(settings.developerToolsEnabled ? [{ label: 'Developer Tools', accelerator: 'CmdOrCtrl+Alt+I', click: () => wc && wc.toggleDevTools() }] : []),
       ],
@@ -1583,7 +1644,7 @@ function dotsTemplate(w) {
     { type: 'separator' },
     {
       label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
-      click: () => w.win.setFullScreen(!w.win.isFullScreen()),
+      click: () => toggleFullscreen(w),
     },
   ];
 }
@@ -1644,7 +1705,7 @@ ipcMain.handle('extensions:list', (event) => {
   return { ok: true, theme: settings.theme, extensions: extensionSnapshots() };
 });
 
-ipcMain.handle('settings:save', (event, updates = {}) => {
+ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   const previous = { ...settings };
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
@@ -1661,16 +1722,26 @@ ipcMain.handle('settings:save', (event, updates = {}) => {
     return { ok: false, saved: false };
   }
 
-  if (previous.javascriptEnabled !== settings.javascriptEnabled) {
+  const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled
+    || previous.ublockEnabled !== settings.ublockEnabled;
+  let ublockLoadFailed = false;
+  if (previous.ublockEnabled !== settings.ublockEnabled) {
+    const sessions = new Set([...windows].flatMap((browserWindow) => [
+      browserWindow.ses,
+      ...browserWindow.tabs.map((tab) => tab.ses),
+    ]));
+    if (settings.ublockEnabled) {
+      const loaded = await Promise.all([...sessions].map((ses) => loadUBlock(ses)));
+      ublockLoadFailed = settings.ublockEnabled && loaded.some((ok) => !ok);
+    } else {
+      sessions.forEach(removeUBlock);
+    }
+  }
+  if (reloadTabs) {
     windows.forEach((browserWindow) => browserWindow.tabs.slice().forEach((tab) => {
       reloadTabWithSettings(browserWindow, tab);
     }));
-  }
-  if (previous.ublockEnabled !== settings.ublockEnabled) {
-    const sessions = new Set([...windows].map((browserWindow) => browserWindow.ses));
-    sessions.forEach((ses) => settings.ublockEnabled ? loadUBlock(ses) : removeUBlock(ses));
-  }
-  if (previous.theme !== settings.theme) {
+  } else if (previous.theme !== settings.theme || previous.searchEngine !== settings.searchEngine) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage) loadTabURL(tab, HOME_PAGE);
     }));
@@ -1679,6 +1750,7 @@ ipcMain.handle('settings:save', (event, updates = {}) => {
   return {
     ok: saved,
     saved,
+    ublockLoadFailed,
     restartRequired: previous.webAssemblyEnabled !== settings.webAssemblyEnabled
       || previous.hardwareAcceleration !== settings.hardwareAcceleration
       || previous.cacheEnabled !== settings.cacheEnabled,
@@ -1875,16 +1947,17 @@ ipcMain.on('cmd', (event, name, p = {}) => {
   if (!w) return;
   switch (name) {
     case 'tab:new': createTab(w, HOME_PAGE); break;
+    case 'tab:new-private': createTab(w, HOME_PAGE, true, undefined, true); break;
     case 'tab:drop': dropTab(w, p.sourceId, p.targetId, p.groupId); break;
     case 'bookmark:toggle': toggleBookmark(w); break;
     case 'passwords:menu': showPasswordsMenu(w, p.x, p.y); break;
     case 'extensions:menu': showExtensionsMenu(w, p.x, p.y); break;
-    case 'extensions:store': createTab(w, 'https://chromewebstore.google.com/'); break;
+    case 'extensions:store': openExtensionStore(w); break;
     case 'open-downloads': openDownloads(w); break;
     case 'download:cancel':
     case 'download:open':
     case 'download:show':
-    case 'download:clear': handleDownloadCommand(w.isPrivate, name.slice('download:'.length), p.id); break;
+    case 'download:clear': handleDownloadCommand(privateContext(w), name.slice('download:'.length), p.id); break;
     case 'group:new-active': { const tab = activeTab(w); newGroup(w, tab && tab.id); break; }
     case 'open-settings': openSettings(w); break;
     case 'tab:select': activate(w, p.id); break;
@@ -1901,7 +1974,7 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'win':
       if (p.action === 'min') w.win.minimize();
       else if (p.action === 'max') (w.win.isMaximized() ? w.win.unmaximize() : w.win.maximize());
-      else if (p.action === 'fullscreen') w.win.setFullScreen(!w.win.isFullScreen());
+      else if (p.action === 'fullscreen') toggleFullscreen(w);
       else if (p.action === 'close') w.win.close();
       break;
   }

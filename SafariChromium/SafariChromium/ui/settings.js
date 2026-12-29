@@ -166,7 +166,13 @@
     if (updates.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
-    if (result.restartRequired) setStatus(settingsStatus, 'Settings saved. Restart Safari to apply WebAssembly or hardware acceleration changes.');
+    if (result.ublockLoadFailed) {
+      setStatus(settingsStatus, result.restartRequired
+        ? 'Settings saved, but uBlock Origin could not be loaded. Restart Safari to apply WebAssembly or hardware acceleration changes.'
+        : 'Settings saved, but uBlock Origin could not be loaded. Check the app log for details.', true);
+    } else if (result.restartRequired) {
+      setStatus(settingsStatus, 'Settings saved. Restart Safari to apply WebAssembly or hardware acceleration changes.');
+    }
     if (activeSettingsTab === 'performance') updatePerformanceReadout();
   });
 

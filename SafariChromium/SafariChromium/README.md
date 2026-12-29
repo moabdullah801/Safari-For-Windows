@@ -7,7 +7,8 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Safari-inspired start page:** favorites, quick links, and a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.
-- **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip.
+- **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip; press F11 or Escape to exit.
+- **Private tabs:** use the mask button beside New Tab to open an isolated private tab.
 - **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu.
 - **Install websites:** choose "Install This Site as an App" from the top-right menu to add a Windows desktop shortcut that opens the site in its own browser window.
 - **Cookies and cache:** both are enabled by default. Cookie handling can be changed in Settings; disabling or re-enabling cache files takes effect after restart. Clear cookies or cached files separately from the Cookies & Cache section.
@@ -25,7 +26,7 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
   - Loads the bundled uBlock Origin 1.75.4 extension (`extensions/ublock0`) when enabled in Settings. See "uBlock Origin" below.
   - Sends Do Not Track and Global Privacy Control headers.
   - Denies camera, microphone, location and notification prompts by default.
-  - Private windows keep no history and clear their data when closed.
+  - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.
   - Search behavior is configurable in Settings.
 - **"..." menu** at the top right, with settings, tab groups, privacy settings, copy link, print and full screen.
 - **Keyboard shortcuts:** Ctrl+T new tab, Ctrl+W close tab, Ctrl+L focus address bar, Ctrl+N new window, Ctrl+Shift+N private window, Ctrl+R reload, Ctrl+Tab next tab.
