@@ -114,6 +114,15 @@ body.fullscreen #chrome { display: none; }
 .icon-btn:disabled { opacity: 0.35; }
 .icon-btn.small { width: 26px; height: 26px; }
 
+browser-action-list {
+  flex: 0 1 112px;
+  max-width: 112px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+browser-action-list::-webkit-scrollbar { display: none; }
+browser-action-list::part(action) { flex-shrink: 0; }
+
 svg {
   width: 16px;
   height: 16px;

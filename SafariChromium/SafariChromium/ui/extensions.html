@@ -26,7 +26,7 @@
         <span class="trust-warning" role="note">Only install from trusted sources.</span>
       </div>
       <p class="section-note">Install a <code>.crx</code> package directly, or choose an extracted extension folder containing <code>manifest.json</code>. The Web Store is available for browsing; its one-click install requires Chrome.</p>
-      <p class="section-note compatibility-note">Electron supports only some Chrome extension APIs, so a popup may open even when an extension's features do not work. Reload open pages after installing to activate content scripts. Extensions are unavailable in Private windows.</p>
+      <p class="section-note compatibility-note">Safari adds common Chrome APIs for extension actions, tabs, storage, cookies, notifications, and context menus, but does not support every Chrome API. Extensions that rely on <code>chrome.webRequest</code> may not work with Safari's privacy request handlers. Reload open pages after installing to activate content scripts. Extensions are unavailable in Private windows.</p>
     </section>
 
     <section class="installed-extensions">

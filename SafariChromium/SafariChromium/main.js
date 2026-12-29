@@ -10,6 +10,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const { fileURLToPath } = require('url');
 const { autoUpdater } = require('electron-updater');
+const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
@@ -79,6 +80,8 @@ const windows = new Set();
 const settingsWindows = new Set();
 const extensionWindows = new Set();
 const configuredSessions = new WeakSet();
+const appInitiatedExtensionTabRemovals = new WeakSet();
+let chromeExtensions = null;
 let updateStatus = 'Updates are checked when Safari starts.';
 let updateCheckPromise = null;
 let updatePromptOpen = false;
@@ -305,7 +308,7 @@ async function loadUBlock(ses) {
   const loader = ses.extensions && ses.extensions.loadExtension ? ses.extensions : ses;
   const loadPromise = (async () => {
     try {
-      const ext = await loader.loadExtension(UBLOCK_DIR, { allowFileAccess: true });
+      const ext = await loadExtension(ses, UBLOCK_DIR);
       if (!settings.ublockEnabled) {
         loader.removeExtension(ext.id);
         return false;
@@ -347,12 +350,28 @@ async function loadUserExtensions(ses, directories = settings.extraExtensions) {
     try {
       const resolved = path.resolve(directory);
       if (loaded.has(resolved) || !fs.existsSync(path.join(resolved, 'manifest.json'))) continue;
-      const extension = await ses.extensions.loadExtension(resolved, { allowFileAccess: true });
+      const extension = await loadExtension(ses, resolved);
       loaded.set(resolved, extension.id);
     } catch (err) {
       console.warn(`Extension did not load from ${directory}:`, err && err.message);
     }
   }
+}
+
+async function loadExtension(ses, directory) {
+  const extension = await ses.extensions.loadExtension(directory, { allowFileAccess: true });
+  if (extension.manifest.manifest_version === 3 && extension.manifest.background?.service_worker) {
+    if (typeof ses.serviceWorkers?.startWorkerForScope !== 'function') {
+      console.warn(`Could not start the service worker for ${extension.name}: this Electron session does not support service workers.`);
+    } else {
+      try {
+        await ses.serviceWorkers.startWorkerForScope(extension.url);
+      } catch (error) {
+        console.warn(`Could not start the service worker for ${extension.name}:`, error && error.message);
+      }
+    }
+  }
+  return extension;
 }
 
 function configureSession(ses) {
@@ -363,6 +382,65 @@ function configureSession(ses) {
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(['fullscreen', 'clipboard-sanitized-write', 'publickey-credentials-get', 'publickey-credentials-create'].includes(permission));
   });
+
+  if (ses === session.defaultSession) {
+    chromeExtensions = new ElectronChromeExtensions({
+      session: ses,
+      createTab: async (details) => {
+        const regularWindows = [...windows].filter((candidate) => !candidate.isPrivate
+          && candidate.ses === ses && !candidate.win.isDestroyed());
+        const owner = regularWindows.find((candidate) => candidate.win.id === details.windowId)
+          || regularWindows.find((candidate) => !candidate.win.isDestroyed() && candidate.win.isFocused())
+          || regularWindows[0];
+        if (!owner) {
+          throw new Error('No regular Safari window is available for this extension tab.');
+        }
+        const tab = createTab(owner, details.url || HOME_PAGE, details.active !== false);
+        return [tab.view.webContents, owner.win];
+      },
+      selectTab: (webContents, browserWindow) => {
+        const owner = [...windows].find((candidate) => candidate.win === browserWindow);
+        const tab = owner?.tabs.find((item) => item.view?.webContents === webContents);
+        if (owner && tab) activate(owner, tab.id);
+      },
+      removeTab: (webContents, browserWindow) => {
+        if (appInitiatedExtensionTabRemovals.has(webContents)) return;
+        const owner = [...windows].find((candidate) => candidate.win === browserWindow);
+        const tab = owner?.tabs.find((item) => item.view?.webContents === webContents);
+        if (owner && tab) closeTab(owner, tab.id);
+      },
+      createWindow: async (details) => {
+        if (details.incognito) {
+          throw new Error('Private extension windows are not supported.');
+        }
+        const urls = Array.isArray(details.url) ? details.url : [details.url];
+        const owner = createWindow({ url: urls[0] || HOME_PAGE });
+        for (const url of urls.slice(1)) createTab(owner, url, false);
+        return owner.win;
+      },
+      removeWindow: (browserWindow) => {
+        if (!browserWindow.isDestroyed()) browserWindow.close();
+      },
+      requestPermissions: async (extension, requested) => {
+        const permissions = [...(requested.permissions || []), ...(requested.origins || [])];
+        const owner = BrowserWindow.getFocusedWindow();
+        const options = {
+          type: 'warning',
+          title: 'Extension permission request',
+          message: `${extension.name} is requesting additional permissions.`,
+          detail: permissions.length ? permissions.join('\n') : 'No additional permissions were specified.',
+          buttons: ['Deny', 'Allow'],
+          defaultId: 0,
+          cancelId: 0,
+        };
+        const result = owner
+          ? await dialog.showMessageBox(owner, options)
+          : await dialog.showMessageBox(options);
+        return result.response === 1;
+      },
+    });
+    ElectronChromeExtensions.handleCRXProtocol(ses);
+  }
 
   ses.webRequest.onBeforeRequest((details, callback) => {
     if (blockerOn && isTracker(details)) {
@@ -719,6 +797,13 @@ function loadTabURL(tab, url) {
 
   const wc = tab.view.webContents;
   if (url === HOME_PAGE) {
+    const newTabOverride = chromeExtensions?.getURLOverrides().newtab;
+    if (newTabOverride) {
+      tab.isStartPage = false;
+      tab.url = newTabOverride;
+      wc.loadURL(newTabOverride).catch(() => {});
+      return;
+    }
     tab.isStartPage = true;
     tab.url = HOME_PAGE;
     wc.loadFile(path.join(__dirname, 'ui', 'start.html'), {
@@ -785,7 +870,7 @@ function createWindow({ isPrivate = false, url } = {}) {
     icon: path.join(__dirname, 'assets', 'safari.ico'),
     backgroundColor: isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'toolbar-preload.bundle.js'),
       contextIsolation: true,
       sandbox: true,
     },
@@ -798,6 +883,11 @@ function createWindow({ isPrivate = false, url } = {}) {
   };
   windows.add(w);
 
+  win.on('close', () => {
+    for (const tab of w.tabs) {
+      if (tab.ses === session.defaultSession && tab.view) untrackExtensionTab(tab.view.webContents);
+    }
+  });
   win.on('resize', () => layout(w));
   win.on('enter-full-screen', () => { layout(w); push(w); });
   win.on('leave-full-screen', () => { layout(w); push(w); });
@@ -917,6 +1007,7 @@ function attachTabView(w, tab) {
     },
   });
   const wc = tab.view.webContents;
+  if (tab.ses === session.defaultSession) chromeExtensions?.addTab(wc, w.win);
   if (tab.userAgent) wc.setUserAgent(tab.userAgent);
   wc.on('before-input-event', (event, input) => handleFullscreenInput(w, event, input));
 
@@ -958,6 +1049,12 @@ function attachTabView(w, tab) {
   wc.on('context-menu', (event, params) => showPageContextMenu(w, tab, event, params));
 }
 
+function untrackExtensionTab(webContents) {
+  if (!chromeExtensions || webContents.session !== session.defaultSession) return;
+  appInitiatedExtensionTabRemovals.add(webContents);
+  chromeExtensions.removeTab(webContents);
+}
+
 function reloadTabWithSettings(w, tab) {
   const index = w.tabs.indexOf(tab);
   if (index < 0 || tab.hibernated) return;
@@ -965,6 +1062,7 @@ function reloadTabWithSettings(w, tab) {
   const oldView = tab.view;
   const replacement = { ...tab, view: null, loading: false };
   showTabs(w, []);
+  if (tab.ses === session.defaultSession) untrackExtensionTab(oldView.webContents);
   safe(() => oldView.webContents.close());
   w.tabs[index] = replacement;
   attachTabView(w, replacement);
@@ -977,6 +1075,7 @@ function activate(w, id) {
   if (w.splitPickerOpen) setSplitPickerOpen(w, false);
   const tab = w.tabs.find((t) => t.id === id);
   if (!tab) return;
+  if (tab.ses === session.defaultSession && tab.view) chromeExtensions?.selectTab(tab.view.webContents);
   if (w.splitTabIds.includes(id)) {
     w.activeId = id;
     tab.lastActivatedAt = Date.now();
@@ -1044,6 +1143,7 @@ function hibernateTab(w, tab) {
   const view = tab.view;
   tab.view = null;
   tab.hibernated = true;
+  if (tab.ses === session.defaultSession) untrackExtensionTab(view.webContents);
   safe(() => view.webContents.close());
   push(w);
   return true;
@@ -1120,6 +1220,7 @@ function closeTab(w, id) {
     showTabs(w, []);
   }
   w.tabs.splice(index, 1);
+  if (tab.ses === session.defaultSession && tab.view) untrackExtensionTab(tab.view.webContents);
   safe(() => tab.view && tab.view.webContents.close());
   clearPrivateTabData(tab, w);
   regroup(w);
@@ -1848,6 +1949,10 @@ function pageContextMenuItems(w, tab, params) {
   if (settings.developerToolsEnabled) {
     items.push({ type: 'separator' }, { label: 'Inspect', click: () => wc.inspectElement(params.x, params.y) });
   }
+  if (tab.ses === session.defaultSession && chromeExtensions) {
+    const extensionItems = chromeExtensions.getContextMenuItems(wc, params);
+    if (extensionItems.length) items.push({ type: 'separator' }, ...extensionItems);
+  }
   return items;
 }
 
@@ -2326,7 +2431,7 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
     if (!manifest.name || !manifest.version) return { ok: false, error: 'The selected folder has no valid extension manifest.' };
     const existing = session.defaultSession.extensions.getAllExtensions().find((extension) => path.resolve(extension.path) === directory);
     if (existing) return { ok: true, extension: { id: existing.id, name: existing.name, version: existing.version } };
-    const extension = await session.defaultSession.extensions.loadExtension(directory, { allowFileAccess: true });
+    const extension = await loadExtension(session.defaultSession, directory);
     const previousDirectories = settings.extraExtensions;
     settings.extraExtensions = [...new Set([...settings.extraExtensions, directory])];
     if (!saveSettings()) {
@@ -2367,7 +2472,7 @@ async function installCrxFile(filePath) {
 
       if (fs.existsSync(directory)) fs.rmSync(directory, { recursive: true, force: true });
       fs.renameSync(extractedDirectory, directory);
-      extension = await session.defaultSession.extensions.loadExtension(directory, { allowFileAccess: true });
+      extension = await loadExtension(session.defaultSession, directory);
       const previousDirectories = settings.extraExtensions;
       settings.extraExtensions = [...new Set([...previousDirectories, directory])];
       if (!saveSettings()) {
