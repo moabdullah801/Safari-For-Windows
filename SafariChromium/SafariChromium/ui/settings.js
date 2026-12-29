@@ -35,8 +35,10 @@
     const updates = {};
     for (const control of settingControls) {
       let value = control.type === 'checkbox' ? control.checked : control.value;
-      if (['memoryBudgetGB', 'backgroundSuspendMinutes'].includes(control.dataset.setting)
-        && value !== 'auto') value = Number(value);
+      if (control.type === 'range'
+        || (['memoryBudgetGB', 'backgroundSuspendMinutes'].includes(control.dataset.setting) && value !== 'auto')) {
+        value = Number(value);
+      }
       updates[control.dataset.setting] = value;
     }
     updates.startupTabs = startupTabs.slice();
@@ -48,6 +50,17 @@
   function updateThemeControlState() {
     $('#start-page-color-row').hidden = $('#start-page-background').value !== 'custom-color';
     $('#remove-start-page-image').disabled = !$('#start-page-background-image').value;
+    for (const [setting, outputId, suffix] of [
+      ['startPageImageWidth', 'start-page-image-width-value', '%'],
+      ['startPageImageHeight', 'start-page-image-height-value', '%'],
+      ['startPageImageZoom', 'start-page-image-zoom-value', '%'],
+      ['glassTransparency', 'glass-transparency-value', '%'],
+      ['glassDistortion', 'glass-distortion-value', '%'],
+    ]) {
+      const control = settingControls.find((item) => item.dataset.setting === setting);
+      $(`#${outputId}`).value = `${control.value}${suffix}`;
+      $(`#${outputId}`).textContent = `${control.value}${suffix}`;
+    }
   }
 
   function settingsValueEqual(value, savedValue) {
@@ -192,7 +205,7 @@
   for (const control of settingControls) {
     const handleSettingChange = () => {
       updateDirtyState();
-      if (control.dataset.setting === 'startPageBackground') updateThemeControlState();
+      if (control.dataset.setting === 'startPageBackground' || control.type === 'range') updateThemeControlState();
       if (['memoryBudgetGB', 'backgroundPolicy', 'backgroundSuspendMinutes'].includes(control.dataset.setting)) {
         updatePerformanceReadout();
       }

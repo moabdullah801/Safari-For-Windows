@@ -20,6 +20,17 @@
   --glass-tab: rgba(255, 255, 255, 0.3);
   --glass-tab-border: rgba(255, 255, 255, 0.32);
   --glass-tab-active: rgba(255, 255, 255, 0.72);
+  --glass-rgb-a: 255 255 255;
+  --glass-rgb-b: 212 231 255;
+  --glass-rgb-c: 245 224 255;
+  --glass-rgb-field: 255 255 255;
+  --glass-rgb-tab: 255 255 255;
+  --glass-opacity: 65%;
+  --glass-warp-opacity: 16%;
+  --glass-blur: 16px;
+  --glass-field-blur: 11px;
+  --glass-tab-blur: 9px;
+  --glass-saturation: 200%;
   color-scheme: light;
 }
 
@@ -42,6 +53,11 @@
   --glass-tab: rgba(12, 17, 26, 0.36);
   --glass-tab-border: rgba(255, 255, 255, 0.12);
   --glass-tab-active: rgba(87, 100, 128, 0.72);
+  --glass-rgb-a: 66 75 96;
+  --glass-rgb-b: 46 67 94;
+  --glass-rgb-c: 76 57 91;
+  --glass-rgb-field: 16 20 30;
+  --glass-rgb-tab: 12 17 26;
   color-scheme: dark;
 }
 
@@ -65,6 +81,11 @@
     --glass-tab: rgba(12, 17, 26, 0.36);
     --glass-tab-border: rgba(255, 255, 255, 0.12);
     --glass-tab-active: rgba(87, 100, 128, 0.72);
+    --glass-rgb-a: 66 75 96;
+    --glass-rgb-b: 46 67 94;
+    --glass-rgb-c: 76 57 91;
+    --glass-rgb-field: 16 20 30;
+    --glass-rgb-tab: 12 17 26;
     color-scheme: dark;
   }
 }
@@ -89,6 +110,11 @@ body.private {
   --glass-tab: rgba(12, 17, 26, 0.36);
   --glass-tab-border: rgba(255, 255, 255, 0.12);
   --glass-tab-active: rgba(87, 100, 128, 0.72);
+  --glass-rgb-a: 66 75 96;
+  --glass-rgb-b: 46 67 94;
+  --glass-rgb-c: 76 57 91;
+  --glass-rgb-field: 16 20 30;
+  --glass-rgb-tab: 12 17 26;
 }
 
 * { box-sizing: border-box; }
@@ -271,26 +297,48 @@ body.private .private-badge { display: inline-block; }
 .icon-btn.has-flagged-download svg { color: #d64538; }
 
 body.liquid-glass #chrome {
-  background: var(--glass-chrome);
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(125deg,
+    rgb(var(--glass-rgb-a) / var(--glass-opacity)),
+    rgb(var(--glass-rgb-b) / var(--glass-opacity)) 38%,
+    rgb(var(--glass-rgb-c) / var(--glass-opacity)) 72%,
+    rgb(var(--glass-rgb-a) / var(--glass-opacity)));
   border-bottom-color: var(--glass-border);
   box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
+body.liquid-glass #chrome::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background:
+    linear-gradient(112deg, transparent 20%, rgb(95 230 255 / var(--glass-warp-opacity)) 38%, transparent 48%),
+    linear-gradient(248deg, transparent 42%, rgb(255 104 218 / var(--glass-warp-opacity)) 58%, transparent 72%);
+  content: "";
+  pointer-events: none;
+  mix-blend-mode: screen;
 }
 body.liquid-glass .toolbar,
-body.liquid-glass .tabs-row { background: transparent; }
+body.liquid-glass .tabs-row { position: relative; z-index: 1; background: transparent; }
 body.liquid-glass .address-wrap {
-  background: var(--glass-field);
+  background: rgb(var(--glass-rgb-field) / var(--glass-opacity));
   border-color: var(--glass-field-border);
   box-shadow: var(--glass-field-shadow);
-  backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(var(--glass-field-blur)) saturate(var(--glass-saturation));
 }
 body.liquid-glass .tab {
-  background: var(--glass-tab);
+  background: linear-gradient(125deg,
+    rgb(var(--glass-rgb-tab) / var(--glass-opacity)),
+    rgb(95 230 255 / var(--glass-warp-opacity)),
+    rgb(255 104 218 / var(--glass-warp-opacity)));
   border: 1px solid var(--glass-tab-border);
-  backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(var(--glass-tab-blur)) saturate(var(--glass-saturation));
 }
-body.liquid-glass .tab.active { background: var(--glass-tab-active); }
+body.liquid-glass .tab.active {
+  background: rgb(var(--glass-rgb-a) / var(--glass-opacity));
+}
 
 /* ---------- tab strip ---------- */
 .tabs-row {

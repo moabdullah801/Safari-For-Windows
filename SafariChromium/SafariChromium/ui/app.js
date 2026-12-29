@@ -24,6 +24,8 @@
     extensionWebRequestCompatibilityMode: false,
     theme: 'system',
     liquidGlass: false,
+    glassTransparency: 35,
+    glassDistortion: 50,
     visibleToolbarButtons: Object.keys(optionalToolbarButtons),
     downloads: [],
   };
@@ -52,6 +54,14 @@
     document.body.classList.toggle('fullscreen', state.fullscreen);
     document.body.classList.toggle('liquid-glass', state.liquidGlass);
     document.documentElement.classList.toggle('liquid-glass', state.liquidGlass);
+    const transparency = Number.isInteger(state.glassTransparency) ? state.glassTransparency : 35;
+    const distortion = Number.isInteger(state.glassDistortion) ? state.glassDistortion : 50;
+    document.documentElement.style.setProperty('--glass-opacity', `${100 - transparency}%`);
+    document.documentElement.style.setProperty('--glass-warp-opacity', `${distortion * 0.32}%`);
+    document.documentElement.style.setProperty('--glass-blur', `${8 + distortion * 0.16}px`);
+    document.documentElement.style.setProperty('--glass-field-blur', `${6 + distortion * 0.12}px`);
+    document.documentElement.style.setProperty('--glass-tab-blur', `${4 + distortion * 0.1}px`);
+    document.documentElement.style.setProperty('--glass-saturation', `${160 + distortion * 0.8}%`);
     const visibleToolbarButtons = new Set(state.visibleToolbarButtons || []);
     for (const [name, id] of Object.entries(optionalToolbarButtons)) {
       $(id).hidden = !visibleToolbarButtons.has(name);

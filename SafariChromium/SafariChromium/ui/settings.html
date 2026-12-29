@@ -53,12 +53,29 @@
         <button id="choose-start-page-image" class="secondary-button" type="button">Choose image...</button>
         <button id="remove-start-page-image" class="secondary-button" type="button">Remove image</button>
       </div>
-      <p class="section-note">Choose a local PNG, JPEG, WebP, or GIF image. The image stays on this device.</p>
+      <p class="section-note">Choose a local PNG, JPEG, WebP, or GIF image. The original stays on this device; display dimensions are relative to the window.</p>
+      <label class="range-row" for="start-page-image-width"><span>Image width <output id="start-page-image-width-value">100%</output></span>
+        <input id="start-page-image-width" type="range" min="10" max="300" step="5" data-setting="startPageImageWidth">
+      </label>
+      <label class="range-row" for="start-page-image-height"><span>Image height <output id="start-page-image-height-value">100%</output></span>
+        <input id="start-page-image-height" type="range" min="10" max="300" step="5" data-setting="startPageImageHeight">
+      </label>
+      <label class="range-row" for="start-page-image-zoom"><span>Image zoom <output id="start-page-image-zoom-value">100%</output></span>
+        <input id="start-page-image-zoom" type="range" min="50" max="200" step="5" data-setting="startPageImageZoom">
+      </label>
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>
       <h2>Toolbar appearance</h2>
-      <label class="toggle-row"><span><strong>Liquid Glass</strong><small>Use a translucent, blurred glass effect on the toolbar and tab strip</small></span><input type="checkbox" data-setting="liquidGlass"></label>
+      <label class="toggle-row"><span><strong>Prism Warp Liquid Glass</strong><small>Use the refractive glass effect on the toolbar and tab strip</small></span><input type="checkbox" data-setting="liquidGlass"></label>
+      <label class="range-row" for="glass-transparency"><span>Glass transparency <output id="glass-transparency-value">35%</output></span>
+        <input id="glass-transparency" type="range" min="0" max="100" step="1" data-setting="glassTransparency">
+      </label>
+      <label class="range-row" for="glass-distortion"><span>Prism Warp distortion <output id="glass-distortion-value">50%</output></span>
+        <input id="glass-distortion" type="range" min="0" max="100" step="1" data-setting="glassDistortion">
+      </label>
+      <h2 class="subsection-heading">Start Page appearance</h2>
+      <label class="toggle-row"><span><strong>Prism Warp Liquid Glass on Start Page</strong><small>Apply the refractive glass effect to Start Page cards and search</small></span><input type="checkbox" data-setting="startPageLiquidGlass"></label>
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>

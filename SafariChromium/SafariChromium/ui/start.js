@@ -3,10 +3,25 @@
   const theme = query.get('theme') || 'system';
   const background = query.get('background') || 'aurora';
   const backgroundColor = query.get('backgroundColor') || '#f3f5f4';
+  const glassTransparency = Number(query.get('glassTransparency'));
+  const glassDistortion = Number(query.get('glassDistortion'));
+  const imageWidth = Number(query.get('imageWidth'));
+  const imageHeight = Number(query.get('imageHeight'));
+  const imageZoom = Number(query.get('imageZoom'));
   if (theme !== 'system') document.documentElement.dataset.theme = theme;
   document.body.dataset.startBackground = ['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color'].includes(background)
     ? background
     : 'aurora';
+  const validPercent = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const transparency = validPercent(glassTransparency, 0, 100) ? glassTransparency : 35;
+  const distortion = validPercent(glassDistortion, 0, 100) ? glassDistortion : 50;
+  document.body.classList.toggle('start-liquid-glass', query.get('liquidGlass') !== 'false');
+  document.body.style.setProperty('--glass-opacity', `${100 - transparency}%`);
+  document.body.style.setProperty('--glass-warp-opacity', `${distortion * 0.32}%`);
+  document.body.style.setProperty('--glass-blur', `${8 + distortion * 0.16}px`);
+  document.body.style.setProperty('--glass-field-blur', `${6 + distortion * 0.12}px`);
+  document.body.style.setProperty('--glass-tab-blur', `${4 + distortion * 0.1}px`);
+  document.body.style.setProperty('--glass-saturation', `${160 + distortion * 0.8}%`);
 
   if (background === 'custom-color' && /^#[\da-f]{6}$/i.test(backgroundColor)) {
     const colorImage = document.getElementById('custom-color-background');
@@ -21,6 +36,12 @@
       const imageURL = new URL(backgroundImage);
       if (imageURL.protocol === 'file:' && /\.(png|jpe?g|webp|gif)$/i.test(imageURL.pathname)) {
         const wallpaper = document.getElementById('wallpaper-background');
+        const width = validPercent(imageWidth, 10, 300) ? imageWidth : 100;
+        const height = validPercent(imageHeight, 10, 300) ? imageHeight : 100;
+        const zoom = validPercent(imageZoom, 50, 200) ? imageZoom : 100;
+        wallpaper.style.width = `${width}vw`;
+        wallpaper.style.height = `${height}vh`;
+        wallpaper.style.transform = `translate(-50%, -50%) scale(${zoom / 100})`;
         wallpaper.addEventListener('error', () => {
           console.error('Could not load the selected Start Page background image.');
           wallpaper.hidden = true;

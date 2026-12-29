@@ -44,7 +44,13 @@ const SETTINGS_DEFAULTS = {
   startPageBackground: 'aurora',
   startPageBackgroundColor: '#f3f5f4',
   startPageBackgroundImage: '',
+  startPageImageWidth: 100,
+  startPageImageHeight: 100,
+  startPageImageZoom: 100,
   liquidGlass: false,
+  startPageLiquidGlass: true,
+  glassTransparency: 35,
+  glassDistortion: 50,
   visibleToolbarButtons: DEFAULT_TOOLBAR_BUTTONS,
   searchEngine: 'google',
   startupTabs: [],
@@ -124,7 +130,21 @@ if (settings.startPageBackgroundImage) {
     settings.startPageBackgroundImage = '';
   }
 }
+for (const key of ['startPageImageWidth', 'startPageImageHeight']) {
+  if (!Number.isInteger(settings[key]) || settings[key] < 10 || settings[key] > 300) {
+    settings[key] = SETTINGS_DEFAULTS[key];
+  }
+}
+if (!Number.isInteger(settings.startPageImageZoom) || settings.startPageImageZoom < 50 || settings.startPageImageZoom > 200) {
+  settings.startPageImageZoom = SETTINGS_DEFAULTS.startPageImageZoom;
+}
 if (typeof settings.liquidGlass !== 'boolean') settings.liquidGlass = SETTINGS_DEFAULTS.liquidGlass;
+if (typeof settings.startPageLiquidGlass !== 'boolean') settings.startPageLiquidGlass = SETTINGS_DEFAULTS.startPageLiquidGlass;
+for (const key of ['glassTransparency', 'glassDistortion']) {
+  if (!Number.isInteger(settings[key]) || settings[key] < 0 || settings[key] > 100) {
+    settings[key] = SETTINGS_DEFAULTS[key];
+  }
+}
 settings.visibleToolbarButtons = Array.isArray(settings.visibleToolbarButtons)
   ? [...new Set(settings.visibleToolbarButtons.filter((id) => TOOLBAR_BUTTONS.has(id)))]
   : [...DEFAULT_TOOLBAR_BUTTONS];
@@ -820,6 +840,12 @@ function loadTabURL(tab, url) {
         background: settings.startPageBackground,
         backgroundColor: settings.startPageBackgroundColor,
         backgroundImage: startPageBackgroundImageURL(),
+        imageWidth: settings.startPageImageWidth,
+        imageHeight: settings.startPageImageHeight,
+        imageZoom: settings.startPageImageZoom,
+        liquidGlass: settings.startPageLiquidGlass,
+        glassTransparency: settings.glassTransparency,
+        glassDistortion: settings.glassDistortion,
       },
     }).catch(() => {});
     return;
@@ -1782,6 +1808,8 @@ function push(w) {
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
     liquidGlass: settings.liquidGlass,
+    glassTransparency: settings.glassTransparency,
+    glassDistortion: settings.glassDistortion,
     visibleToolbarButtons: settings.visibleToolbarButtons,
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
@@ -2431,6 +2459,18 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       if (!isFile) return { ok: false, saved: false, error: 'The selected background image is no longer available.' };
     }
   }
+  for (const [key, min, max] of [
+    ['startPageImageWidth', 10, 300],
+    ['startPageImageHeight', 10, 300],
+    ['startPageImageZoom', 50, 200],
+    ['glassTransparency', 0, 100],
+    ['glassDistortion', 0, 100],
+  ]) {
+    if (Object.hasOwn(updates, key)
+      && (!Number.isInteger(updates[key]) || updates[key] < min || updates[key] > max)) {
+      return { ok: false, saved: false, error: `Choose a value from ${min} to ${max} for ${key}.` };
+    }
+  }
   if (Object.hasOwn(updates, 'visibleToolbarButtons')
       && (!Array.isArray(updates.visibleToolbarButtons)
         || updates.visibleToolbarButtons.some((id) => !TOOLBAR_BUTTONS.has(id)))) {
@@ -2454,10 +2494,13 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     settings.startPageBackgroundColor = updates.startPageBackgroundColor.toLowerCase();
   }
   if (Object.hasOwn(updates, 'startPageBackgroundImage')) settings.startPageBackgroundImage = startPageBackgroundImage;
+  for (const key of ['startPageImageWidth', 'startPageImageHeight', 'startPageImageZoom', 'glassTransparency', 'glassDistortion']) {
+    if (Object.hasOwn(updates, key)) settings[key] = updates[key];
+  }
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'startPageLiquidGlass']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2492,7 +2535,13 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.searchEngine !== settings.searchEngine
       || previous.startPageBackground !== settings.startPageBackground
       || previous.startPageBackgroundColor !== settings.startPageBackgroundColor
-      || previous.startPageBackgroundImage !== settings.startPageBackgroundImage) {
+      || previous.startPageBackgroundImage !== settings.startPageBackgroundImage
+      || previous.startPageImageWidth !== settings.startPageImageWidth
+      || previous.startPageImageHeight !== settings.startPageImageHeight
+      || previous.startPageImageZoom !== settings.startPageImageZoom
+      || previous.startPageLiquidGlass !== settings.startPageLiquidGlass
+      || previous.glassTransparency !== settings.glassTransparency
+      || previous.glassDistortion !== settings.glassDistortion) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);
     }));
