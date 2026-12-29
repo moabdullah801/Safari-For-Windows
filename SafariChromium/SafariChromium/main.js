@@ -14,7 +14,7 @@ const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
-const visibleChromeHeight = (w) => w.win.isFullScreen() ? 0 : CHROME_HEIGHT;
+const visibleChromeHeight = (w) => w.fullscreen ? 0 : CHROME_HEIGHT;
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
 const CRX_EXTENSION_ROOT = path.join(app.getPath('userData'), 'crx-extensions');
 const LOAD_FAILED_PAGE = path.join(__dirname, 'ui', 'load-failed.html');
@@ -771,7 +771,10 @@ function focusActiveTab(w) {
 }
 
 function toggleFullscreen(w) {
-  w.win.setFullScreen(!w.win.isFullScreen());
+  w.fullscreen = !w.fullscreen;
+  w.win.setFullScreen(w.fullscreen);
+  layout(w);
+  push(w);
 }
 
 function handleFullscreenInput(w, event, input) {
@@ -779,8 +782,11 @@ function handleFullscreenInput(w, event, input) {
   if (input.key === 'F11') {
     event.preventDefault();
     toggleFullscreen(w);
-  } else if (input.key === 'Escape' && w.win.isFullScreen()) {
+  } else if (input.key === 'Escape' && w.fullscreen) {
+    w.fullscreen = false;
     w.win.setFullScreen(false);
+    layout(w);
+    push(w);
   }
 }
 
@@ -931,6 +937,7 @@ function createWindow({ isPrivate = false, url } = {}) {
 
   const w = {
     win, isPrivate, ses, tabs: [], groups: [], activeId: null,
+    fullscreen: false,
     splitTabIds: [], displayedTabIds: [], splitPickerOpen: false, splitPickerTabIds: [],
   };
   windows.add(w);
@@ -941,8 +948,8 @@ function createWindow({ isPrivate = false, url } = {}) {
     }
   });
   win.on('resize', () => layout(w));
-  win.on('enter-full-screen', () => { layout(w); push(w); });
-  win.on('leave-full-screen', () => { layout(w); push(w); });
+  win.on('enter-full-screen', () => { w.fullscreen = true; layout(w); push(w); });
+  win.on('leave-full-screen', () => { w.fullscreen = false; layout(w); push(w); });
   win.on('maximize', () => { layout(w); push(w); });
   win.on('unmaximize', () => { layout(w); push(w); });
   win.on('focus', () => { setMenu(w); push(w); });
@@ -1799,7 +1806,7 @@ function push(w) {
   const state = {
     isPrivate,
     maximized: w.win.isMaximized(),
-    fullscreen: w.win.isFullScreen(),
+    fullscreen: w.fullscreen,
     activeId: w.activeId,
     url: tab ? tab.url : '',
     loading: tab ? tab.loading : false,
