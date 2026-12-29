@@ -26,6 +26,13 @@ const TOOLBAR_BUTTONS = new Set([
   'shield', 'downloads', 'extensions', 'print', 'bookmark', 'passwords',
   'group', 'more', 'split', 'private', 'newtab',
 ]);
+const ALLOWED_SESSION_PERMISSIONS = new Set([
+  'fullscreen',
+  'clipboard-sanitized-write',
+  'publickey-credentials-get',
+  'publickey-credentials-create',
+  'pointerLock',
+]);
 const DEFAULT_TOOLBAR_BUTTONS = [...TOOLBAR_BUTTONS];
 const START_PAGE_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const supportsAcrylicMaterial = process.platform === 'win32'
@@ -395,9 +402,10 @@ function configureSession(ses) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
 
-  // Deny permission prompts (camera, location, notifications...) by default.
+  // Keep the permission surface narrow; Chromium still requires a user gesture for Pointer Lock.
+  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_SESSION_PERMISSIONS.has(permission));
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['fullscreen', 'clipboard-sanitized-write', 'publickey-credentials-get', 'publickey-credentials-create'].includes(permission));
+    callback(ALLOWED_SESSION_PERMISSIONS.has(permission));
   });
 
   if (ses === session.defaultSession) {
@@ -772,7 +780,6 @@ function handleFullscreenInput(w, event, input) {
     event.preventDefault();
     toggleFullscreen(w);
   } else if (input.key === 'Escape' && w.win.isFullScreen()) {
-    event.preventDefault();
     w.win.setFullScreen(false);
   }
 }
