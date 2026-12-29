@@ -26,7 +26,7 @@
       const name = document.createElement('strong');
       name.textContent = extension.name;
       const version = document.createElement('small');
-      version.textContent = `Version ${extension.version}${extension.bundled ? ' · Built in' : ''}`;
+      version.textContent = `Version ${extension.version}`;
       details.append(name, version);
       row.append(details);
 
@@ -71,29 +71,27 @@
       });
       actions.append(pin);
 
-      if (!extension.bundled) {
-        const remove = document.createElement('button');
-        remove.className = 'remove-button';
-        remove.type = 'button';
-        remove.textContent = 'Remove';
-        remove.addEventListener('click', async () => {
-          remove.disabled = true;
-          try {
-            const result = await window.browser.extensions.remove(extension.id);
-            if (!result.ok) {
-              setStatus(result.error || 'Could not remove extension.', true);
-              return;
-            }
-            await refreshExtensions();
-          } catch (error) {
-            console.error('Could not remove extension:', error);
-            setStatus('Could not remove extension.', true);
-          } finally {
-            remove.disabled = false;
+      const remove = document.createElement('button');
+      remove.className = 'remove-button';
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        remove.disabled = true;
+        try {
+          const result = await window.browser.extensions.remove(extension.id);
+          if (!result.ok) {
+            setStatus(result.error || 'Could not remove extension.', true);
+            return;
           }
-        });
-        actions.append(remove);
-      }
+          await refreshExtensions();
+        } catch (error) {
+          console.error('Could not remove extension:', error);
+          setStatus('Could not remove extension.', true);
+        } finally {
+          remove.disabled = false;
+        }
+      });
+      actions.append(remove);
       row.append(actions);
       list.append(row);
     }

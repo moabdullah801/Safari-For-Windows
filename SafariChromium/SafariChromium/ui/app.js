@@ -8,6 +8,7 @@
     tabs: [], groups: [], splitTabIds: [], activeId: null, url: '',
     canBack: false, canForward: false, loading: false,
     isPrivate: false, maximized: false, fullscreen: false, trackersBlocked: 0, blockerOn: true,
+    extensionWebRequestCompatibilityMode: false,
     theme: 'system',
     downloads: [],
   };

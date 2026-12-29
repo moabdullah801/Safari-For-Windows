@@ -54,10 +54,8 @@
     "files": [
       "**/*",
       "!dist/**",
-      "!tools/**"
-    ],
-    "asarUnpack": [
-      "extensions/**"
+      "!tools/**",
+      "!extensions/ublock0/**"
     ],
     "win": {
       "icon": "assets/safari.ico",

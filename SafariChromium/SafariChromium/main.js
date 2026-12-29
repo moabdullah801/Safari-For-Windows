@@ -31,7 +31,7 @@ const SETTINGS_DEFAULTS = {
   searchEngine: 'google',
   startupTabs: [],
   javascriptEnabled: true,
-  ublockEnabled: true,
+  adBlockEnabled: true,
   cookiesEnabled: true,
   cacheEnabled: true,
   extensionWebRequestCompatibilityMode: false,
@@ -48,12 +48,7 @@ const SETTINGS_DEFAULTS = {
   hardwareAcceleration: true,
 };
 
-// Packaged apps keep files in app.asar, but Chromium can only load extensions
-// from real folders, so use the unpacked copy when running from an installer.
-const appDir = __dirname.replace('app.asar', 'app.asar.unpacked');
-const UBLOCK_DIR = path.join(appDir, 'extensions', 'ublock0');
-
-// Tracker / ad / malware hosts, generated from uBlock Origin's own filter lists
+// Tracker / ad / malware hosts, generated from bundled filter lists
 // (run `node tools/build-blocklist.js` to rebuild). Requests to them are
 // cancelled; page navigations are never blocked.
 const BLOCKED_HOSTS = new Set();
@@ -64,15 +59,11 @@ try {
   }
 } catch (_) { /* blocklist.txt missing: only the extension will block */ }
 
-// Loaded uBlock Origin extension per session (null if it failed to load).
-const ublockIds = new WeakMap();
-const ublockLoadPromises = new WeakMap();
 const userExtensionIds = new WeakMap();
 const extensionLoadPromises = new WeakMap();
 const downloads = new Map();
 const downloadWindows = new Map();
 
-let blockerOn = true;
 let trackersBlocked = 0;
 let lastBlockedSent = -1;
 let nextTabId = 1;
@@ -103,6 +94,8 @@ settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
 settings.pinnedExtensions = [...new Set(settings.pinnedExtensions.filter((id) => typeof id === 'string' && id.length <= 128))];
+delete settings.ublockEnabled;
+if (typeof settings.adBlockEnabled !== 'boolean') settings.adBlockEnabled = true;
 if (typeof settings.extensionWebRequestCompatibilityMode !== 'boolean') {
   settings.extensionWebRequestCompatibilityMode = false;
 }
@@ -303,48 +296,6 @@ function isTracker(details) {
   return true;
 }
 
-// Loads the bundled uBlock Origin extension into a session (best effort).
-async function loadUBlock(ses) {
-  if (!settings.ublockEnabled) return false;
-  if (ublockIds.has(ses)) return true;
-  const pending = ublockLoadPromises.get(ses);
-  if (pending) return pending;
-
-  const loader = ses.extensions && ses.extensions.loadExtension ? ses.extensions : ses;
-  const loadPromise = (async () => {
-    try {
-      const ext = await loadExtension(ses, UBLOCK_DIR);
-      if (!settings.ublockEnabled) {
-        loader.removeExtension(ext.id);
-        return false;
-      }
-      ublockIds.set(ses, ext.id);
-      return true;
-    } catch (err) {
-      console.warn('uBlock Origin extension did not load:', err && err.message);
-      return false;
-    }
-  })();
-  ublockLoadPromises.set(ses, loadPromise);
-  try {
-    return await loadPromise;
-  } finally {
-    if (ublockLoadPromises.get(ses) === loadPromise) ublockLoadPromises.delete(ses);
-  }
-}
-
-function removeUBlock(ses) {
-  const id = ublockIds.get(ses);
-  if (!id) return;
-  try {
-    const loader = ses.extensions && ses.extensions.removeExtension ? ses.extensions : ses;
-    loader.removeExtension(id);
-    ublockIds.delete(ses);
-  } catch (err) {
-    console.warn('uBlock Origin could not be disabled:', err && err.message);
-  }
-}
-
 async function loadUserExtensions(ses, directories = settings.extraExtensions) {
   let loaded = userExtensionIds.get(ses);
   if (!loaded) {
@@ -452,7 +403,7 @@ function configureSession(ses) {
   // extension blockers own requests in the opt-in compatibility mode.
   if (ses !== session.defaultSession || !extensionWebRequestCompatibilityModeAtLaunch) {
     ses.webRequest.onBeforeRequest((details, callback) => {
-      if (blockerOn && isTracker(details)) {
+      if (settings.adBlockEnabled && isTracker(details)) {
         trackersBlocked += 1;
         return callback({ cancel: true });
       }
@@ -483,7 +434,6 @@ function configureSession(ses) {
   }
 
   const extensionLoads = [];
-  if (settings.ublockEnabled) extensionLoads.push(loadUBlock(ses));
   if (ses === session.defaultSession) {
     extensionLoads.push(loadUserExtensions(ses));
     extensionLoadPromises.set(ses, Promise.all(extensionLoads).then(() => publishPinnedExtensions()));
@@ -1736,7 +1686,7 @@ function push(w) {
       .filter((download) => download.isPrivate === isPrivate)
       .map((download) => downloadSnapshot(download, isPrivate)),
     trackersBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackersBlocked,
-    blockerOn: blockerOn && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
+    blockerOn: settings.adBlockEnabled && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
     tabs: w.tabs.map((t) => ({
@@ -1878,25 +1828,19 @@ function bookmarkItems(w) {
 }
 
 function privacyItems(w) {
-  const ublockId = ublockIds.get(w.ses);
   const safariRequestFiltersEnabled = privateContext(w, activeTab(w))
     || !extensionWebRequestCompatibilityModeAtLaunch;
   return [
     ...(safariRequestFiltersEnabled ? [{
-      label: 'Block Trackers and Ads',
+      label: 'Safari Ad Blocker',
       type: 'checkbox',
-      checked: blockerOn,
-      click: () => toggleBlocker(),
+      checked: settings.adBlockEnabled,
+      click: () => toggleBlocker(w),
     }] : [{
       label: 'Safari request filters are off for extension blockers',
       enabled: false,
     }]),
     { label: `Trackers blocked: ${safariRequestFiltersEnabled ? trackersBlocked : 0}`, enabled: false },
-    {
-      label: 'uBlock Origin Dashboard',
-      enabled: !!ublockId,
-      click: () => w && ublockId && createTab(w, `chrome-extension://${ublockId}/dashboard.html`),
-    },
     {
       label: safariRequestFiltersEnabled
         ? 'Do Not Track and Global Privacy Control: On'
@@ -1988,8 +1932,19 @@ function showPageContextMenu(w, tab, event, params) {
   });
 }
 
-function toggleBlocker() {
-  blockerOn = !blockerOn;
+function toggleBlocker(w) {
+  if (extensionWebRequestCompatibilityModeAtLaunch && !privateContext(w, activeTab(w))) return;
+  const previous = settings.adBlockEnabled;
+  settings.adBlockEnabled = !previous;
+  if (!saveSettings()) {
+    settings.adBlockEnabled = previous;
+    dialog.showErrorBox('Settings not saved', 'Safari could not save the Ad Blocker setting.');
+    return;
+  }
+  if (!settings.adBlockEnabled) {
+    trackersBlocked = 0;
+    lastBlockedSent = -1;
+  }
   windows.forEach(push);
 }
 
@@ -2256,7 +2211,6 @@ function extensionSnapshots() {
       id: extension.id,
       name: extension.name,
       version: extension.version,
-      bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
       pinned: settings.pinnedExtensions.includes(extension.id),
       popupUrl,
       websiteUrl: homepage || '',
@@ -2350,7 +2304,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   }
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'ublockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2363,20 +2317,10 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   }
   const startupTabsChanged = JSON.stringify(previous.startupTabs || []) !== JSON.stringify(settings.startupTabs);
 
-  const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled
-    || previous.ublockEnabled !== settings.ublockEnabled;
-  let ublockLoadFailed = false;
-  if (previous.ublockEnabled !== settings.ublockEnabled) {
-    const sessions = new Set([...windows].flatMap((browserWindow) => [
-      browserWindow.ses,
-      ...browserWindow.tabs.map((tab) => tab.ses),
-    ]));
-    if (settings.ublockEnabled) {
-      const loaded = await Promise.all([...sessions].map((ses) => loadUBlock(ses)));
-      ublockLoadFailed = settings.ublockEnabled && loaded.some((ok) => !ok);
-    } else {
-      sessions.forEach(removeUBlock);
-    }
+  const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled;
+  if (previous.adBlockEnabled && !settings.adBlockEnabled) {
+    trackersBlocked = 0;
+    lastBlockedSent = -1;
   }
   if (reloadTabs) {
     windows.forEach((browserWindow) => browserWindow.tabs.slice().forEach((tab) => {
@@ -2393,7 +2337,6 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   return {
     ok: saved,
     saved,
-    ublockLoadFailed,
     startupTabsChanged,
     extensionRequestModeChanged,
     restartRequired: previous.webAssemblyEnabled !== settings.webAssemblyEnabled
@@ -2450,7 +2393,6 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
   });
   if (selection.canceled || !selection.filePaths[0]) return { ok: false, canceled: true };
   const directory = path.resolve(selection.filePaths[0]);
-  if (directory === path.resolve(UBLOCK_DIR)) return { ok: false, error: 'uBlock Origin is already managed by Safari settings.' };
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
     if (!manifest.name || !manifest.version) return { ok: false, error: 'The selected folder has no valid extension manifest.' };
@@ -2541,7 +2483,6 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
   const extensions = session.defaultSession.extensions;
   const extension = extensions.getAllExtensions().find((item) => item.id === extensionId);
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
-  if (path.resolve(extension.path) === path.resolve(UBLOCK_DIR)) return { ok: false, error: 'Manage uBlock Origin with its Settings toggle.' };
   const directory = path.resolve(extension.path);
   const crxDirectory = path.resolve(CRX_EXTENSION_ROOT);
   const crxRelativePath = path.relative(crxDirectory, directory);
@@ -2698,7 +2639,7 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'copy-link': { const t = activeTab(w); if (t) clipboard.writeText(t.url); break; }
     case 'print': { const t = activeTab(w); if (t && t.view) t.view.webContents.print(); break; }
     case 'save-page': saveWebPage(w); break;
-    case 'toggle-blocker': toggleBlocker(); break;
+    case 'toggle-blocker': toggleBlocker(w); break;
     case 'win':
       if (p.action === 'min') w.win.minimize();
       else if (p.action === 'max') (w.win.isMaximized() ? w.win.unmaximize() : w.win.maximize());

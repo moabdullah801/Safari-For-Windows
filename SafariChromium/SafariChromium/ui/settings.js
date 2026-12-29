@@ -283,13 +283,12 @@
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
     const messages = [];
-    if (result.ublockLoadFailed) messages.push('uBlock Origin could not be loaded. Check the app log for details.');
     if (result.restartRequired) messages.push('Restart Safari to apply restart-required settings.');
     if (result.extensionRequestModeChanged) {
       messages.push('Extension request-blocking mode disables Safari request-level privacy filters in regular windows.');
     }
     if (result.startupTabsChanged) messages.push('Startup tabs will open the next time Safari starts.');
-    if (messages.length) setStatus(settingsStatus, `Settings saved. ${messages.join(' ')}`, result.ublockLoadFailed);
+    if (messages.length) setStatus(settingsStatus, `Settings saved. ${messages.join(' ')}`);
     if (activeSettingsTab === 'performance') updatePerformanceReadout();
   });
 

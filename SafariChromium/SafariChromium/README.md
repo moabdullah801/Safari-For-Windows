@@ -16,16 +16,15 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Downloads:** open the standalone Downloads window from the toolbar to track progress and manage files. Downloads use a temporary quarantine path, then Windows Defender scans them when available. Threat detections, risky executable/document types, and unavailable scans are flagged for an explicit Keep/Delete choice; SHA-256 is shown for verification.
 - **Extensions:** use the Extensions button to open a dedicated manager, browse the Chrome Web Store, load unpacked extensions, or remove them. Store pages use a Chrome-compatible user agent for browsing; direct one-click installation is not supported by Electron.
 - **Performance:** see current app RAM/CPU use, choose a best-effort RAM target, and hibernate idle background tabs. Recommended settings are based on detected RAM and logical CPU count.
-- **Advanced settings:** control download scanning, privacy headers, Developer Tools, JavaScript, WebAssembly, cookies, and uBlock Origin.
-- **Settings:** review and clear browsing history, configure startup tabs, toggle JavaScript and uBlock Origin, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
+- **Advanced settings:** control Safari Ad Blocker, download scanning, privacy headers, Developer Tools, JavaScript, WebAssembly, and cookies.
+- **Settings:** review and clear browsing history, configure startup tabs, toggle Safari Ad Blocker and JavaScript, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
 - **Print and save pages:** print with the toolbar button; choose Save Page As from the File or top-right menu to save a complete HTML page or a single-file MHTML copy.
 - **Updates:** installed Windows builds check GitHub Releases at startup and can check manually in Settings. Available updates ask before downloading; notices can be suppressed in Settings while checks continue.
 - **Windows integration:** the installer creates Start Menu and desktop shortcuts and registers HTTP/HTTPS and HTML handling. Choose Safari in Windows Settings > Default apps to make it the default browser.
 - **Password vault:** add passwords manually or import a Chrome/Edge CSV export. Entries are encrypted with Electron safeStorage. On a matching secure site, focus a login field or use the key button to choose a saved password and fill the form.
 - **Passkeys:** supported HTTPS sites can use Chromium WebAuthn with Windows Hello or a security key. Passkeys are created and managed by the site and Windows credential provider, not stored in the browser vault.
 - **Privacy:**
-  - Blocks about 96,000 ad, tracker and malware hosts, generated from uBlock Origin's bundled filter lists (EasyList, EasyPrivacy, uBlock filters, Peter Lowe's list, URLhaus). Rebuild with `node tools/build-blocklist.js`.
-  - Loads the bundled uBlock Origin 1.75.4 extension (`extensions/ublock0`) when enabled in Settings. See "uBlock Origin" below.
+  - Safari Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list. Rebuild it with `node tools/build-blocklist.js`.
   - Sends Do Not Track and Global Privacy Control headers.
   - Denies camera, microphone, location and notification prompts by default.
   - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.
@@ -66,17 +65,15 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 | `assets/safari-night.svg`, `assets/safari.ico` | Original compass mark for the start page and Windows shortcut |
 | `package.json` | Dependencies and build settings |
 
-## uBlock Origin
+## Safari Ad Blocker
 
-The extension is loaded with Electron's extension support, which only implements part of Chrome's extension API. uBlock Origin and other Manifest V2 blockers that depend on `chrome.webRequest` may need **Extension request-blocking compatibility** enabled in Advanced settings, followed by a restart. Electron's own `session.webRequest` handlers otherwise suppress extension request listeners. Enabling this mode turns off Safari's host-level request blocking, cookie filtering, and DNT/GPC header controls in regular windows. Manifest V3 `declarativeNetRequest` blockers remain unsupported.
+Safari includes its own host-level ad, tracker, and malware blocker. Toggle it in Advanced settings or with the toolbar shield. Its list is generated from bundled filter lists; path-specific rules, resource types, and cosmetic hiding are outside this built-in blocker's scope.
 
-- Open the extension's settings from the "..." menu: Privacy, then "uBlock Origin Dashboard" (greyed out if the extension did not load).
-- If the extension fails to load, the reason is printed in the terminal when you run `npm start`.
-- The toolbar popup button is not available.
+Manifest V2 extensions that use `chrome.webRequest` can be tried by enabling **Extension request-blocking compatibility** in Advanced settings and restarting. That mode disables Safari's host blocker, cookie filtering, and DNT/GPC header controls in regular windows so extension request listeners can run. Manifest V3 `declarativeNetRequest` blockers are not supported.
 
 ## Known limits
 
-- Safari's fallback host blocklist uses only host-level rules. With extension request-blocking compatibility enabled, uBlock can apply its own supported filter rules instead; cosmetic filtering still depends on the extension.
+- The built-in host list does not hide page elements or apply path-specific rules.
 - There is no history panel yet. History is saved to `history.json` in the app data folder, and "Clear History" is in the "..." menu.
 - Passwords are not automatically captured; autofill requires choosing an entry. Import requires a CSV export from Chrome or Edge; direct profile migration is not implemented.
 - Passkey creation and selection depend on supported websites, Chromium WebAuthn, and Windows Hello or a security key. The app does not export or store passkey private keys.
