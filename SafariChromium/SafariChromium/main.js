@@ -66,6 +66,7 @@ try {
 const ublockIds = new WeakMap();
 const ublockLoadPromises = new WeakMap();
 const userExtensionIds = new WeakMap();
+const extensionLoadPromises = new WeakMap();
 const downloads = new Map();
 const downloadWindows = new Map();
 
@@ -343,13 +344,13 @@ async function loadUserExtensions(ses, directories = settings.extraExtensions) {
     userExtensionIds.set(ses, loaded);
   }
   for (const directory of directories) {
-    const resolved = path.resolve(directory);
-    if (loaded.has(resolved) || !fs.existsSync(path.join(resolved, 'manifest.json'))) continue;
     try {
+      const resolved = path.resolve(directory);
+      if (loaded.has(resolved) || !fs.existsSync(path.join(resolved, 'manifest.json'))) continue;
       const extension = await ses.extensions.loadExtension(resolved, { allowFileAccess: true });
       loaded.set(resolved, extension.id);
     } catch (err) {
-      console.warn(`Extension did not load from ${resolved}:`, err && err.message);
+      console.warn(`Extension did not load from ${directory}:`, err && err.message);
     }
   }
 }
@@ -371,8 +372,12 @@ function configureSession(ses) {
     callback({ cancel: false });
   });
 
-  if (settings.ublockEnabled) loadUBlock(ses);
-  if (ses === session.defaultSession) loadUserExtensions(ses);
+  const extensionLoads = [];
+  if (settings.ublockEnabled) extensionLoads.push(loadUBlock(ses));
+  if (ses === session.defaultSession) {
+    extensionLoads.push(loadUserExtensions(ses));
+    extensionLoadPromises.set(ses, Promise.all(extensionLoads).then(() => publishPinnedExtensions()));
+  }
 
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     if (!settings.cookiesEnabled) {
@@ -2120,13 +2125,15 @@ function pinnedExtensionSnapshots() {
     .filter(Boolean);
 }
 
-ipcMain.handle('extensions:list', (event) => {
+ipcMain.handle('extensions:list', async (event) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  await extensionLoadPromises.get(session.defaultSession);
   return { ok: true, theme: settings.theme, extensions: extensionSnapshots() };
 });
 
-ipcMain.handle('extensions:pin', (event, extensionId, pinned) => {
+ipcMain.handle('extensions:pin', async (event, extensionId, pinned) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  await extensionLoadPromises.get(session.defaultSession);
   if (typeof extensionId !== 'string' || typeof pinned !== 'boolean'
     || !session.defaultSession.extensions.getAllExtensions().some((extension) => extension.id === extensionId)) {
     return { ok: false, error: 'That extension is no longer available.' };
@@ -2164,13 +2171,15 @@ ipcMain.handle('extensions:open-website', (event, extensionId) => {
   return openExtensionDestination(extensionWindowOwner, extensionId, 'website');
 });
 
-ipcMain.handle('startpage:extensions-list', (event) => {
+ipcMain.handle('startpage:extensions-list', async (event) => {
   if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  await extensionLoadPromises.get(session.defaultSession);
   return { ok: true, extensions: pinnedExtensionSnapshots() };
 });
 
-ipcMain.handle('startpage:open-pinned-extension', (event, extensionId) => {
+ipcMain.handle('startpage:open-pinned-extension', async (event, extensionId) => {
   if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  await extensionLoadPromises.get(session.defaultSession);
   if (!settings.pinnedExtensions.includes(extensionId)) return { ok: false, error: 'That extension is not pinned.' };
   const owner = [...windows].find((browserWindow) => browserWindow.tabs.some((tab) => tab.view?.webContents === event.sender));
   if (!owner) return { ok: false, error: 'No Safari window is available.' };
