@@ -53,13 +53,14 @@ const SETTINGS_DEFAULTS = {
 };
 
 // Tracker / ad / malware hosts, generated from bundled filter lists
-// (run `node tools/build-blocklist.js` to rebuild). Requests to them are
-// cancelled; page navigations are never blocked.
+// (run `node tools/build-blocklist.js` to rebuild). Third-party subresources
+// and initiated top-level navigations are cancelled; direct visits are allowed.
 const BLOCKED_HOSTS = new Set();
 try {
   const file = path.join(__dirname, 'blocklist.txt');
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-    if (line) BLOCKED_HOSTS.add(line);
+    const host = line.trim();
+    if (host) BLOCKED_HOSTS.add(host);
   }
 } catch (_) { /* blocklist.txt missing: only the extension will block */ }
 
@@ -282,7 +283,7 @@ function hostListed(host) {
   return false;
 }
 
-// Rough "same site" test so a site's own subdomains are never blocked.
+// Rough "same site" test so same-site subresource requests are not blocked.
 function sameSite(a, b) {
   if (a === b || a.endsWith('.' + b) || b.endsWith('.' + a)) return true;
   const tail = (h) => h.split('.').slice(-2).join('.');
@@ -290,12 +291,14 @@ function sameSite(a, b) {
 }
 
 function isTracker(details) {
-  if (details.resourceType === 'mainFrame') return false;
   let host;
   try { host = new URL(details.url).hostname; } catch (_) { return false; }
   if (!hostListed(host)) return false;
+  const initiator = details.referrer || details.initiatorOrigin;
+  if (details.resourceType === 'mainFrame') return !!initiator;
+  if (!initiator) return true;
   try {
-    if (details.referrer && sameSite(new URL(details.referrer).hostname, host)) return false;
+    if (sameSite(new URL(initiator).hostname, host)) return false;
   } catch (_) { /* no referrer */ }
   return true;
 }
@@ -978,7 +981,18 @@ function attachTabView(w, tab) {
 
   // Links that try to open a new window open a new tab instead.
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:/i.test(target)) createTab(w, target, true, tab.userAgent, tab.isPrivate);
+    if (/^https?:/i.test(target)) {
+      let blocked = settings.adBlockEnabled && (tab.isPrivate || !extensionWebRequestCompatibilityModeAtLaunch);
+      if (blocked) {
+        try { blocked = hostListed(new URL(target).hostname); } catch (_) { blocked = false; }
+      }
+      if (blocked) {
+        trackersBlocked += 1;
+        push(w);
+      } else {
+        createTab(w, target, true, tab.userAgent, tab.isPrivate);
+      }
+    }
     return { action: 'deny' };
   });
   wc.on('page-title-updated', (_e, title) => {
@@ -1022,7 +1036,7 @@ function attachTabView(w, tab) {
   wc.on('did-navigate', onNavigate);
   wc.on('did-navigate-in-page', onNavigate);
   wc.on('did-fail-load', (_event, errorCode, _errorDescription, failedURL, isMainFrame) => {
-    if (!isMainFrame || errorCode === -3 || !/^https?:\/\//i.test(failedURL)) return;
+    if (!isMainFrame || errorCode === -3 || errorCode === -20 || !/^https?:\/\//i.test(failedURL)) return;
     tab.failedURL = failedURL;
     const query = {
       url: failedURL,

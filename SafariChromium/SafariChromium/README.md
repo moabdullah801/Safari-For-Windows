@@ -69,7 +69,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 
 ## Safari Ad Blocker
 
-Safari includes its own host-level ad, tracker, and malware blocker. Toggle it in Advanced settings or with the toolbar shield. Its list is generated from bundled filter lists; path-specific rules, resource types, and cosmetic hiding are outside this built-in blocker's scope.
+Safari includes its own host-level ad, tracker, and malware blocker. It blocks listed ad hosts in third-party requests, click-through redirects, and popups while allowing direct address-bar navigation. Toggle it in Advanced settings or with the toolbar shield. Path-specific rules and cosmetic hiding are outside this built-in blocker's scope.
 
 Manifest V2 extensions that use `chrome.webRequest` can be tried by enabling **Extension request-blocking compatibility** in Advanced settings and restarting. That mode disables Safari's host blocker, cookie filtering, and DNT/GPC header controls in regular windows so extension request listeners can run. Manifest V3 `declarativeNetRequest` blockers are not supported.
 
