@@ -65,7 +65,7 @@ body {
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; }
 .brand img { width: 30px; height: 30px; }
-.welcome { width: min(610px, 100%); margin: clamp(72px, 15vh, 150px) auto 84px; text-align: center; }
+.welcome { width: min(610px, 100%); margin: clamp(72px, 15vh, 150px) auto 48px; text-align: center; }
 .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size: 42px; font-weight: 400; }
 .search {
@@ -84,6 +84,15 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; user-select: text; }
 .search input::placeholder { color: var(--muted); }
 .engine-label { flex: none; color: var(--muted); font-size: 12px; }
+.pinned-extensions { display: flex; justify-content: center; gap: 10px; min-height: 40px; margin-top: 14px; }
+.pinned-extensions[hidden] { display: none; }
+.pinned-extension { width: 40px; height: 40px; display: grid; place-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.pinned-extension:hover { border-color: var(--accent); transform: translateY(-1px); }
+.pinned-extension:disabled { opacity: .6; cursor: wait; }
+.pinned-extension img { width: 26px; height: 26px; object-fit: contain; }
+.pinned-extension-fallback { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--accent); font-size: 14px; font-weight: 700; }
+.pinned-extension-status { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.pinned-extension-status[hidden] { display: none; }
 .favorites { padding-top: 20px; border-top: 1px solid var(--line); }
 .section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
 .section-heading h2 { margin: 0; font-size: 15px; font-weight: 650; }
@@ -126,6 +135,8 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
   text-align: center;
 }
 .favorite-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--accent); font-size: 18px; font-weight: 700; }
+.favorite-mark > span, .favorite-mark > img { grid-area: 1 / 1; }
+.favorite-icon { width: 32px; height: 32px; object-fit: contain; }
 .favorite-remove {
   position: absolute;
   top: 5px;

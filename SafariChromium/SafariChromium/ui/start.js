@@ -19,6 +19,8 @@
   const nameInput = document.getElementById('favorite-name');
   const urlInput = document.getElementById('favorite-url');
   const error = document.getElementById('favorite-error');
+  const pinnedExtensions = document.getElementById('pinned-extensions');
+  const pinnedExtensionStatus = document.getElementById('pinned-extension-status');
 
   function showError(message) {
     error.textContent = message;
@@ -51,8 +53,21 @@
 
       const mark = document.createElement('span');
       mark.className = 'favorite-mark';
-      mark.textContent = favorite.title.trim().charAt(0).toUpperCase();
       mark.setAttribute('aria-hidden', 'true');
+      const fallback = document.createElement('span');
+      fallback.textContent = favorite.title.trim().charAt(0).toUpperCase();
+      const icon = document.createElement('img');
+      icon.className = 'favorite-icon';
+      icon.alt = '';
+      icon.loading = 'lazy';
+      icon.referrerPolicy = 'no-referrer';
+      icon.hidden = true;
+      icon.addEventListener('load', () => {
+        icon.hidden = false;
+        fallback.hidden = true;
+      });
+      icon.src = `${new URL(favorite.url).origin}/favicon.ico`;
+      mark.append(fallback, icon);
       const title = document.createElement('span');
       title.textContent = favorite.title;
       link.append(mark, title);
@@ -86,6 +101,61 @@
   }
 
   window.startPageFavorites.onUpdated(renderFavorites);
+
+  function renderPinnedExtensions(extensions) {
+    pinnedExtensions.replaceChildren();
+    const pinned = extensions.filter((extension) => extension.pinned);
+    pinnedExtensions.hidden = pinned.length === 0;
+    for (const extension of pinned) {
+      const button = document.createElement('button');
+      button.className = 'pinned-extension';
+      button.type = 'button';
+      button.title = `Open ${extension.name}`;
+      button.setAttribute('aria-label', `Open ${extension.name}`);
+      if (extension.iconUrl) {
+        const icon = document.createElement('img');
+        icon.src = extension.iconUrl;
+        icon.alt = '';
+        icon.loading = 'lazy';
+        button.append(icon);
+      } else {
+        const fallback = document.createElement('span');
+        fallback.className = 'pinned-extension-fallback';
+        fallback.textContent = extension.name.trim().charAt(0).toUpperCase();
+        fallback.setAttribute('aria-hidden', 'true');
+        button.append(fallback);
+      }
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const result = await window.startPageExtensions.open(extension.id);
+          if (!result.ok) {
+            pinnedExtensionStatus.textContent = result.error || `Could not open ${extension.name}.`;
+            pinnedExtensionStatus.hidden = false;
+          } else {
+            pinnedExtensionStatus.hidden = true;
+          }
+        } catch (requestError) {
+          console.error(`Could not open ${extension.name}:`, requestError);
+          pinnedExtensionStatus.textContent = `Could not open ${extension.name}.`;
+          pinnedExtensionStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      pinnedExtensions.append(button);
+    }
+  }
+
+  window.startPageExtensions.onUpdated(renderPinnedExtensions);
+  window.startPageExtensions.list().then((result) => {
+    if (!result.ok) throw new Error(result.error || 'Could not load extensions.');
+    renderPinnedExtensions(result.extensions);
+  }).catch((requestError) => {
+    console.error('Could not load pinned extensions:', requestError);
+    pinnedExtensionStatus.textContent = 'Could not load pinned extensions.';
+    pinnedExtensionStatus.hidden = false;
+  });
 
   document.getElementById('favorite-add').addEventListener('click', () => {
     form.reset();

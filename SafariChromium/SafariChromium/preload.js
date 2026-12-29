@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('browser', {
     list: () => ipcRenderer.invoke('extensions:list'),
     loadUnpacked: () => ipcRenderer.invoke('extensions:load-unpacked'),
     remove: (id) => ipcRenderer.invoke('extensions:remove', id),
+    setPinned: (id, pinned) => ipcRenderer.invoke('extensions:set-pinned', id, pinned),
+    open: (id) => ipcRenderer.invoke('extensions:open', id),
     openStore: () => ipcRenderer.invoke('extensions:open-store'),
   },
 });

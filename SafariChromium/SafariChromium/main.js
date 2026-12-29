@@ -32,6 +32,7 @@ const SETTINGS_DEFAULTS = {
   cookiesEnabled: true,
   cacheEnabled: true,
   extraExtensions: [],
+  pinnedExtensions: [],
   downloadSafetyScanEnabled: true,
   memoryBudgetGB: 'auto',
   backgroundPolicy: 'balanced',
@@ -93,6 +94,9 @@ if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme ==
 if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) settings.searchEngine = 'google';
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
+settings.pinnedExtensions = Array.isArray(settings.pinnedExtensions)
+  ? [...new Set(settings.pinnedExtensions.filter((id) => typeof id === 'string'))]
+  : [];
 if (typeof settings.suppressUpdateNotices !== 'boolean') settings.suppressUpdateNotices = false;
 if (settings.cacheEnabled === false) app.commandLine.appendSwitch('disable-http-cache');
 if (!['auto', 2, 4, 6, 8].includes(settings.memoryBudgetGB)) settings.memoryBudgetGB = 'auto';
@@ -205,6 +209,16 @@ function publishFavorites() {
   }
 }
 
+function publishExtensions() {
+  for (const browserWindow of windows) {
+    for (const tab of browserWindow.tabs) {
+      if (tab.isStartPage && tab.view && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.send('extensions:updated', extensionSnapshots(tab.ses));
+      }
+    }
+  }
+}
+
 function saveBookmarks() {
   try {
     fs.mkdirSync(path.dirname(bookmarksFile), { recursive: true });
@@ -294,6 +308,7 @@ async function loadUBlock(ses) {
         return false;
       }
       ublockIds.set(ses, ext.id);
+      publishExtensions();
       return true;
     } catch (err) {
       console.warn('uBlock Origin extension did not load:', err && err.message);
@@ -332,6 +347,7 @@ async function loadUserExtensions(ses, directories = settings.extraExtensions) {
     try {
       const extension = await ses.extensions.loadExtension(resolved, { allowFileAccess: true });
       loaded.set(resolved, extension.id);
+      publishExtensions();
     } catch (err) {
       console.warn(`Extension did not load from ${resolved}:`, err && err.message);
     }
@@ -2043,18 +2059,153 @@ ipcMain.handle('favorites:remove', (event, value) => {
   return { ok: true, favorites };
 });
 
-function extensionSnapshots() {
-  return session.defaultSession.extensions.getAllExtensions().map((extension) => ({
-    id: extension.id,
-    name: extension.name,
-    version: extension.version,
-    bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
-  }));
+function extensionSnapshots(ses = session.defaultSession) {
+  return ses.extensions.getAllExtensions().map((extension) => {
+    const manifest = extension.manifest || {};
+    const bundled = path.resolve(extension.path) === path.resolve(UBLOCK_DIR);
+    const icons = manifest.action?.default_icon || manifest.browser_action?.default_icon || manifest.icons || {};
+    const iconPath = typeof icons === 'string'
+      ? icons
+      : Object.entries(icons)
+        .sort(([a], [b]) => Math.abs(Number(a) - 32) - Math.abs(Number(b) - 32))[0]?.[1];
+    const safeIconPath = typeof iconPath === 'string'
+      && !path.posix.normalize(iconPath.replace(/\\/g, '/')).startsWith('../')
+      && !path.posix.isAbsolute(iconPath)
+      ? iconPath.replace(/\\/g, '/').replace(/^\.?\//, '')
+      : '';
+    const iconUrl = extensionIconDataURL(extension, safeIconPath);
+    return {
+      id: extension.id,
+      name: extension.name,
+      version: extension.version,
+      bundled,
+      pinned: bundled || settings.pinnedExtensions.includes(extension.id),
+      iconUrl,
+      hasPage: Boolean(
+        manifest.action?.default_popup
+        || manifest.browser_action?.default_popup
+        || manifest.options_ui?.page
+        || manifest.options_page
+      ),
+    };
+  });
+}
+
+function extensionIconDataURL(extension, iconPath) {
+  if (!iconPath) return '';
+  try {
+    const root = fs.realpathSync(extension.path);
+    const file = fs.realpathSync(path.resolve(root, iconPath));
+    const relative = path.relative(root, file);
+    if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return '';
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 256 * 1024) return '';
+    const mimeTypes = {
+      '.gif': 'image/gif',
+      '.ico': 'image/x-icon',
+      '.jpeg': 'image/jpeg',
+      '.jpg': 'image/jpeg',
+      '.png': 'image/png',
+      '.svg': 'image/svg+xml',
+      '.webp': 'image/webp',
+    };
+    const mimeType = mimeTypes[path.extname(file).toLowerCase()];
+    if (!mimeType) return '';
+    return `data:${mimeType};base64,${fs.readFileSync(file).toString('base64')}`;
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn(`Could not read extension icon for ${extension.name}:`, error.message);
+    return '';
+  }
 }
 
 ipcMain.handle('extensions:list', (event) => {
+  if (!isExtensionManagerSender(event.sender) && !isStartPageSender(event.sender)) {
+    return { ok: false, error: 'Not allowed.' };
+  }
+  const browserWindow = BrowserWindow.fromWebContents(event.sender);
+  const browser = [...windows].find((item) => item.win === browserWindow);
+  const tab = browser?.tabs.find((item) => item.view?.webContents === event.sender);
+  return {
+    ok: true,
+    theme: settings.theme,
+    extensions: extensionSnapshots(tab?.ses || session.defaultSession),
+  };
+});
+
+ipcMain.handle('extensions:set-pinned', (event, extensionId, pinned) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
-  return { ok: true, theme: settings.theme, extensions: extensionSnapshots() };
+  if (typeof extensionId !== 'string' || typeof pinned !== 'boolean') {
+    return { ok: false, error: 'Invalid extension pin request.' };
+  }
+  const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === extensionId);
+  if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
+  if (path.resolve(extension.path) === path.resolve(UBLOCK_DIR)) {
+    return { ok: false, error: 'uBlock Origin is always pinned.' };
+  }
+
+  const previous = settings.pinnedExtensions;
+  settings.pinnedExtensions = pinned
+    ? [...new Set([...previous, extensionId])]
+    : previous.filter((id) => id !== extensionId);
+  if (!saveSettings()) {
+    settings.pinnedExtensions = previous;
+    return { ok: false, error: 'Could not save extension pins.' };
+  }
+  publishExtensions();
+  return { ok: true, extensions: extensionSnapshots() };
+});
+
+function extensionPageURL(extension, manifest) {
+  const page = manifest.action?.default_popup
+    || manifest.browser_action?.default_popup
+    || manifest.options_ui?.page
+    || manifest.options_page;
+  if (typeof page !== 'string' || !page) return null;
+  const normalized = path.posix.normalize(page.replace(/\\/g, '/'));
+  if (normalized.startsWith('../') || path.posix.isAbsolute(normalized)) return null;
+  const target = new URL(normalized, extension.url);
+  if (target.protocol !== 'chrome-extension:' || target.host !== extension.id) return null;
+  return target.href;
+}
+
+ipcMain.handle('extensions:open', async (event, extensionId) => {
+  if (!isExtensionManagerSender(event.sender) && !isStartPageSender(event.sender)) {
+    return { ok: false, error: 'Not allowed.' };
+  }
+  if (typeof extensionId !== 'string') return { ok: false, error: 'Invalid extension.' };
+  const browserWindow = BrowserWindow.fromWebContents(event.sender);
+  const browser = [...windows].find((item) => item.win === browserWindow);
+  const tab = browser?.tabs.find((item) => item.view?.webContents === event.sender);
+  const ses = tab?.ses || session.defaultSession;
+  const extension = ses.extensions.getAllExtensions().find((item) => item.id === extensionId);
+  if (!extension) return { ok: false, error: 'Extension is not available in this window.' };
+  const manifest = extension.manifest || {};
+  const hasPopup = Boolean(manifest.action?.default_popup || manifest.browser_action?.default_popup);
+  const target = extensionPageURL(extension, manifest);
+  if (!target) return { ok: false, error: 'This extension does not provide a popup or settings page.' };
+
+  const pageWindow = new BrowserWindow({
+    width: hasPopup ? 420 : 900,
+    height: hasPopup ? 620 : 700,
+    minWidth: hasPopup ? 320 : 600,
+    minHeight: hasPopup ? 360 : 480,
+    title: extension.name,
+    parent: browserWindow && !browserWindow.isDestroyed() ? browserWindow : undefined,
+    webPreferences: {
+      session: ses,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  pageWindow.setMenuBarVisibility(false);
+  try {
+    await pageWindow.loadURL(target);
+    return { ok: true };
+  } catch (error) {
+    if (!pageWindow.isDestroyed()) pageWindow.destroy();
+    console.warn(`Could not open extension page for ${extension.name}:`, error && error.message);
+    return { ok: false, error: 'Could not open this extension page.' };
+  }
 });
 
 ipcMain.handle('settings:save', async (event, updates = {}) => {
@@ -2183,6 +2334,7 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
       return { ok: false, error: 'The extension loaded but its folder could not be saved.' };
     }
     userExtensionIds.get(session.defaultSession)?.set(directory, extension.id);
+    publishExtensions();
     return { ok: true, extension: { id: extension.id, name: extension.name, version: extension.version } };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -2197,13 +2349,17 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
   if (path.resolve(extension.path) === path.resolve(UBLOCK_DIR)) return { ok: false, error: 'Manage uBlock Origin with its Settings toggle.' };
   const directory = path.resolve(extension.path);
   const previous = settings.extraExtensions;
+  const previousPinned = settings.pinnedExtensions;
   settings.extraExtensions = previous.filter((item) => path.resolve(item) !== directory);
+  settings.pinnedExtensions = previousPinned.filter((id) => id !== extension.id);
   if (!saveSettings()) {
     settings.extraExtensions = previous;
+    settings.pinnedExtensions = previousPinned;
     return { ok: false, error: 'Could not save extension settings.' };
   }
   extensions.removeExtension(extension.id);
   userExtensionIds.get(session.defaultSession)?.delete(directory);
+  publishExtensions();
   return { ok: true };
 });
 

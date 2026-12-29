@@ -21,6 +21,14 @@
     for (const extension of extensions) {
       const row = document.createElement('article');
       row.className = 'extension-row';
+      if (extension.iconUrl) {
+        const icon = document.createElement('img');
+        icon.className = 'extension-icon';
+        icon.src = extension.iconUrl;
+        icon.alt = '';
+        icon.addEventListener('error', () => icon.remove());
+        row.append(icon);
+      }
       const details = document.createElement('div');
       details.className = 'extension-details';
       const name = document.createElement('strong');
@@ -29,6 +37,53 @@
       version.textContent = `Version ${extension.version}${extension.bundled ? ' · Built in' : ''}`;
       details.append(name, version);
       row.append(details);
+
+      const actions = document.createElement('div');
+      actions.className = 'extension-controls';
+      const open = document.createElement('button');
+      open.className = 'secondary-button';
+      open.type = 'button';
+      open.textContent = 'Open';
+      open.disabled = !extension.hasPage;
+      open.title = extension.hasPage ? `Open ${extension.name}` : 'This extension has no popup or settings page';
+      open.addEventListener('click', async () => {
+        open.disabled = true;
+        try {
+          const result = await window.browser.extensions.open(extension.id);
+          if (!result.ok) setStatus(result.error || `Could not open ${extension.name}.`, true);
+        } catch (error) {
+          console.error(`Could not open ${extension.name}:`, error);
+          setStatus(`Could not open ${extension.name}.`, true);
+        } finally {
+          open.disabled = !extension.hasPage;
+        }
+      });
+      actions.append(open);
+
+      const pin = document.createElement('button');
+      pin.className = 'secondary-button';
+      pin.type = 'button';
+      pin.textContent = extension.bundled ? 'Always pinned' : extension.pinned ? 'Unpin' : 'Pin';
+      pin.disabled = extension.bundled;
+      pin.title = extension.bundled ? 'uBlock Origin is always pinned' : `${extension.pinned ? 'Unpin' : 'Pin'} ${extension.name}`;
+      pin.addEventListener('click', async () => {
+        pin.disabled = true;
+        try {
+          const result = await window.browser.extensions.setPinned(extension.id, !extension.pinned);
+          if (!result.ok) {
+            setStatus(result.error || `Could not update ${extension.name}.`, true);
+            return;
+          }
+          renderExtensions(result.extensions);
+          setStatus(`${extension.name} ${extension.pinned ? 'unpinned' : 'pinned'}.`);
+        } catch (error) {
+          console.error(`Could not update ${extension.name}:`, error);
+          setStatus(`Could not update ${extension.name}.`, true);
+        } finally {
+          pin.disabled = false;
+        }
+      });
+      actions.append(pin);
 
       if (!extension.bundled) {
         const remove = document.createElement('button');
@@ -51,8 +106,9 @@
             remove.disabled = false;
           }
         });
-        row.append(remove);
+        actions.append(remove);
       }
+      row.append(actions);
       list.append(row);
     }
   }
