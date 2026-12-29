@@ -86,5 +86,5 @@ The extension is loaded with Electron's extension support, which only implements
 - Electron cannot hard-cap CPU usage, and the RAM target is best-effort. Hibernating a page releases background renderer memory but reloads it when selected, so unsaved page state may be lost.
 - Hardware acceleration is enabled by default and background pages are throttled, but actual CPU, GPU, and memory use depends on the sites and device. Cloud gaming performance cannot be guaranteed by the browser.
 - Windows requires the user to select Safari from Default apps; an installer cannot silently override the user's browser choice.
-- Electron 33 is pinned in `package.json`. You can update it, but test afterwards.
+- Electron 45.8.2 is pinned in `package.json`.
 - This is not a copy of Apple's Safari code. It copies the look and feature set, not Apple's engine or source.
