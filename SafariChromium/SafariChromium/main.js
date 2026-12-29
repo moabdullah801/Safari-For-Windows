@@ -870,7 +870,7 @@ function createWindow({ isPrivate = false, url } = {}) {
     icon: path.join(__dirname, 'assets', 'safari.ico'),
     backgroundColor: isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6',
     webPreferences: {
-      preload: path.join(__dirname, 'toolbar-preload.bundle.js'),
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
     },

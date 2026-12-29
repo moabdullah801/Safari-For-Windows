@@ -7,17 +7,15 @@
   "author": "",
   "license": "MIT",
   "scripts": {
-    "start": "npm run build:toolbar-preload && electron .",
-    "build": "npm run build:toolbar-preload && electron-builder --win",
-    "build:installer": "npm run build:toolbar-preload && electron-builder --win nsis --publish never",
-    "build:portable": "npm run build:toolbar-preload && electron-builder --win portable --publish never",
-    "build:toolbar-preload": "esbuild toolbar-preload.js --bundle --platform=node --external:electron --outfile=toolbar-preload.bundle.js",
+    "start": "electron .",
+    "build": "electron-builder --win",
+    "build:installer": "electron-builder --win nsis --publish never",
+    "build:portable": "electron-builder --win portable --publish never",
     "build:icon": "node tools/generate-icon.js"
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "^25.0.0",
-    "esbuild": "^0.28.2"
+    "electron-builder": "^25.0.0"
   },
   "build": {
     "appId": "com.safari.chromium",
