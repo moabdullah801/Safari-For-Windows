@@ -32,6 +32,7 @@ const SETTINGS_DEFAULTS = {
   cookiesEnabled: true,
   cacheEnabled: true,
   extraExtensions: [],
+  pinnedExtensions: [],
   downloadSafetyScanEnabled: true,
   memoryBudgetGB: 'auto',
   backgroundPolicy: 'balanced',
@@ -93,6 +94,8 @@ if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme ==
 if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) settings.searchEngine = 'google';
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
+if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
+settings.pinnedExtensions = [...new Set(settings.pinnedExtensions.filter((id) => typeof id === 'string' && id.length <= 128))];
 if (typeof settings.suppressUpdateNotices !== 'boolean') settings.suppressUpdateNotices = false;
 if (settings.cacheEnabled === false) app.commandLine.appendSwitch('disable-http-cache');
 if (!['auto', 2, 4, 6, 8].includes(settings.memoryBudgetGB)) settings.memoryBudgetGB = 'auto';
@@ -200,6 +203,17 @@ function publishFavorites() {
     for (const tab of browserWindow.tabs) {
       if (tab.isStartPage && tab.view && !tab.view.webContents.isDestroyed()) {
         tab.view.webContents.send('favorites:updated', favorites);
+      }
+    }
+  }
+}
+
+function publishPinnedExtensions() {
+  const pinned = pinnedExtensionSnapshots();
+  for (const browserWindow of windows) {
+    for (const tab of browserWindow.tabs) {
+      if (tab.isStartPage && tab.view && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.send('extensions:pinned-updated', pinned);
       }
     }
   }
@@ -2044,17 +2058,123 @@ ipcMain.handle('favorites:remove', (event, value) => {
 });
 
 function extensionSnapshots() {
-  return session.defaultSession.extensions.getAllExtensions().map((extension) => ({
-    id: extension.id,
-    name: extension.name,
-    version: extension.version,
-    bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
-  }));
+  return session.defaultSession.extensions.getAllExtensions().map((extension) => {
+    const manifest = extension.manifest || {};
+    const action = manifest.action || manifest.browser_action || {};
+    let popupUrl = '';
+    if (typeof action.default_popup === 'string' && action.default_popup) {
+      try {
+        const popup = new URL(action.default_popup, `chrome-extension://${extension.id}/`);
+        if (popup.protocol === 'chrome-extension:' && popup.host === extension.id) popupUrl = popup.href;
+      } catch (err) {
+        console.warn(`Invalid popup URL for extension ${extension.id}:`, err && err.message);
+      }
+    }
+    const homepage = normalizeFavoriteURL(manifest.homepage_url || manifest.homepageUrl);
+    let icon = '';
+    const declaredActionIcons = typeof action.default_icon === 'string'
+      ? { 128: action.default_icon }
+      : action.default_icon || {};
+    const iconEntries = Object.entries({ ...manifest.icons, ...declaredActionIcons })
+      .filter(([size, iconPath]) => /^\d+$/.test(size) && typeof iconPath === 'string')
+      .sort((a, b) => Number(b[0]) - Number(a[0]));
+    for (const [, iconPath] of iconEntries) {
+      const iconFile = path.resolve(extension.path, iconPath);
+      const relativePath = path.relative(path.resolve(extension.path), iconFile);
+      if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) continue;
+      try {
+        const content = fs.readFileSync(iconFile);
+        const mime = {
+          '.gif': 'image/gif',
+          '.ico': 'image/x-icon',
+          '.jpeg': 'image/jpeg',
+          '.jpg': 'image/jpeg',
+          '.svg': 'image/svg+xml',
+          '.webp': 'image/webp',
+        }[path.extname(iconFile).toLowerCase()] || 'image/png';
+        icon = `data:${mime};base64,${content.toString('base64')}`;
+        break;
+      } catch (err) {
+        console.warn(`Could not read icon for extension ${extension.id}:`, err && err.message);
+      }
+    }
+    return {
+      id: extension.id,
+      name: extension.name,
+      version: extension.version,
+      bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
+      pinned: settings.pinnedExtensions.includes(extension.id),
+      popupUrl,
+      websiteUrl: homepage || '',
+      icon,
+    };
+  });
+}
+
+function pinnedExtensionSnapshots() {
+  const snapshots = extensionSnapshots();
+  return settings.pinnedExtensions
+    .map((id) => snapshots.find((extension) => extension.id === id))
+    .filter(Boolean);
 }
 
 ipcMain.handle('extensions:list', (event) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   return { ok: true, theme: settings.theme, extensions: extensionSnapshots() };
+});
+
+ipcMain.handle('extensions:pin', (event, extensionId, pinned) => {
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (typeof extensionId !== 'string' || typeof pinned !== 'boolean'
+    || !session.defaultSession.extensions.getAllExtensions().some((extension) => extension.id === extensionId)) {
+    return { ok: false, error: 'That extension is no longer available.' };
+  }
+  const previous = settings.pinnedExtensions;
+  settings.pinnedExtensions = pinned
+    ? [...new Set([...previous, extensionId])]
+    : previous.filter((id) => id !== extensionId);
+  if (!saveSettings()) {
+    settings.pinnedExtensions = previous;
+    return { ok: false, error: 'Could not save pinned extensions.' };
+  }
+  publishPinnedExtensions();
+  return { ok: true };
+});
+
+function openExtensionDestination(w, extensionId, destination) {
+  if (!w || w.win.isDestroyed()) return { ok: false, error: 'No Safari window is available.' };
+  const extension = extensionSnapshots().find((item) => item.id === extensionId);
+  if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
+  const url = destination === 'popup' ? extension.popupUrl : extension.websiteUrl;
+  if (!url) return { ok: false, error: destination === 'popup' ? 'This extension has no popup.' : 'This extension has no website.' };
+  createTab(w, url, true);
+  w.win.focus();
+  return { ok: true };
+}
+
+ipcMain.handle('extensions:open-popup', (event, extensionId) => {
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return openExtensionDestination(extensionWindowOwner, extensionId, 'popup');
+});
+
+ipcMain.handle('extensions:open-website', (event, extensionId) => {
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return openExtensionDestination(extensionWindowOwner, extensionId, 'website');
+});
+
+ipcMain.handle('startpage:extensions-list', (event) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return { ok: true, extensions: pinnedExtensionSnapshots() };
+});
+
+ipcMain.handle('startpage:open-pinned-extension', (event, extensionId) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!settings.pinnedExtensions.includes(extensionId)) return { ok: false, error: 'That extension is not pinned.' };
+  const owner = [...windows].find((browserWindow) => browserWindow.tabs.some((tab) => tab.view?.webContents === event.sender));
+  if (!owner) return { ok: false, error: 'No Safari window is available.' };
+  const extension = extensionSnapshots().find((item) => item.id === extensionId);
+  if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
+  return openExtensionDestination(owner, extensionId, extension.popupUrl ? 'popup' : 'website');
 });
 
 ipcMain.handle('settings:save', async (event, updates = {}) => {
@@ -2183,6 +2303,7 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
       return { ok: false, error: 'The extension loaded but its folder could not be saved.' };
     }
     userExtensionIds.get(session.defaultSession)?.set(directory, extension.id);
+    publishPinnedExtensions();
     return { ok: true, extension: { id: extension.id, name: extension.name, version: extension.version } };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -2196,14 +2317,18 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
   if (path.resolve(extension.path) === path.resolve(UBLOCK_DIR)) return { ok: false, error: 'Manage uBlock Origin with its Settings toggle.' };
   const directory = path.resolve(extension.path);
-  const previous = settings.extraExtensions;
-  settings.extraExtensions = previous.filter((item) => path.resolve(item) !== directory);
+  const previousDirectories = settings.extraExtensions;
+  const previousPinned = settings.pinnedExtensions;
+  settings.extraExtensions = previousDirectories.filter((item) => path.resolve(item) !== directory);
+  settings.pinnedExtensions = previousPinned.filter((id) => id !== extension.id);
   if (!saveSettings()) {
-    settings.extraExtensions = previous;
+    settings.extraExtensions = previousDirectories;
+    settings.pinnedExtensions = previousPinned;
     return { ok: false, error: 'Could not save extension settings.' };
   }
   extensions.removeExtension(extension.id);
   userExtensionIds.get(session.defaultSession)?.delete(directory);
+  publishPinnedExtensions();
   return { ok: true };
 });
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; form-action https://www.google.com https://duckduckgo.com https://www.bing.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: chrome:; style-src 'self'; script-src 'self'; form-action https://www.google.com https://duckduckgo.com https://www.bing.com">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Start Page</title>
   <link rel="icon" href="../assets/safari-night.svg" type="image/svg+xml">
@@ -23,6 +23,8 @@
         <input id="search" name="q" type="search" placeholder="Search the web" autofocus autocomplete="off" aria-label="Search the web">
         <span id="engine-label" class="engine-label">Google</span>
       </form>
+      <div id="pinned-extensions" class="pinned-extensions" aria-label="Pinned extensions" hidden></div>
+      <p id="pinned-extension-status" class="pinned-extension-status" role="status" hidden></p>
     </section>
 
     <section class="favorites" aria-labelledby="favorites-title">

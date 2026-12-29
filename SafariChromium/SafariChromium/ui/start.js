@@ -49,13 +49,14 @@
       link.href = favorite.url;
       link.title = favorite.url;
 
-      const mark = document.createElement('span');
-      mark.className = 'favorite-mark';
-      mark.textContent = favorite.title.trim().charAt(0).toUpperCase();
-      mark.setAttribute('aria-hidden', 'true');
+      const icon = document.createElement('img');
+      icon.className = 'favorite-icon';
+      icon.src = `chrome://favicon2/?size=64&scale_factor=1x&page_url=${encodeURIComponent(favorite.url)}`;
+      icon.alt = '';
+      icon.addEventListener('error', () => icon.remove());
       const title = document.createElement('span');
       title.textContent = favorite.title;
-      link.append(mark, title);
+      link.append(icon, title);
 
       const remove = document.createElement('button');
       remove.className = 'favorite-remove';
@@ -86,6 +87,60 @@
   }
 
   window.startPageFavorites.onUpdated(renderFavorites);
+
+  const pinnedExtensions = document.getElementById('pinned-extensions');
+  const pinnedExtensionStatus = document.getElementById('pinned-extension-status');
+  function renderPinnedExtensions(extensions) {
+    pinnedExtensions.replaceChildren();
+    pinnedExtensions.hidden = extensions.length === 0;
+    pinnedExtensionStatus.hidden = true;
+    for (const extension of extensions) {
+      const button = document.createElement('button');
+      button.className = 'pinned-extension';
+      button.type = 'button';
+      button.title = extension.name;
+      button.setAttribute('aria-label', `Open ${extension.name}`);
+      if (extension.icon) {
+        const icon = document.createElement('img');
+        icon.src = extension.icon;
+        icon.alt = '';
+        button.append(icon);
+      } else {
+        button.textContent = extension.name.trim().charAt(0).toUpperCase();
+      }
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const result = await window.startPageExtensions.openPinned(extension.id);
+          if (!result.ok) {
+            pinnedExtensionStatus.textContent = result.error || `Could not open ${extension.name}.`;
+            pinnedExtensionStatus.hidden = false;
+          }
+        } catch (requestError) {
+          console.error(`Could not open extension ${extension.name}:`, requestError);
+          pinnedExtensionStatus.textContent = `Could not open ${extension.name}. Try again.`;
+          pinnedExtensionStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      pinnedExtensions.append(button);
+    }
+  }
+
+  window.startPageExtensions.onUpdated(renderPinnedExtensions);
+  window.startPageExtensions.list().then((result) => {
+    if (!result.ok) {
+      pinnedExtensionStatus.textContent = result.error || 'Could not load pinned extensions.';
+      pinnedExtensionStatus.hidden = false;
+      return;
+    }
+    renderPinnedExtensions(result.extensions);
+  }).catch((requestError) => {
+    console.error('Could not load pinned extensions:', requestError);
+    pinnedExtensionStatus.textContent = 'Could not load pinned extensions. Restart Safari and try again.';
+    pinnedExtensionStatus.hidden = false;
+  });
 
   document.getElementById('favorite-add').addEventListener('click', () => {
     form.reset();

@@ -30,6 +30,47 @@
       details.append(name, version);
       row.append(details);
 
+      const actions = document.createElement('div');
+      actions.className = 'extension-row-actions';
+      const popup = document.createElement('button');
+      popup.className = 'secondary-button';
+      popup.type = 'button';
+      popup.textContent = 'Open popup';
+      popup.disabled = !extension.popupUrl;
+      popup.addEventListener('click', () => openExtension(extension.id, 'popup'));
+      actions.append(popup);
+
+      const website = document.createElement('button');
+      website.className = 'secondary-button';
+      website.type = 'button';
+      website.textContent = 'Website';
+      website.disabled = !extension.websiteUrl;
+      website.addEventListener('click', () => openExtension(extension.id, 'website'));
+      actions.append(website);
+
+      const pin = document.createElement('button');
+      pin.className = 'secondary-button';
+      pin.type = 'button';
+      pin.textContent = extension.pinned ? 'Unpin' : 'Pin';
+      pin.setAttribute('aria-pressed', String(extension.pinned));
+      pin.addEventListener('click', async () => {
+        pin.disabled = true;
+        try {
+          const result = await window.browser.extensions.pin(extension.id, !extension.pinned);
+          if (!result.ok) {
+            setStatus(result.error || 'Could not update pinned extensions.', true);
+            return;
+          }
+          await refreshExtensions();
+        } catch (error) {
+          console.error('Could not update pinned extensions:', error);
+          setStatus('Could not update pinned extensions.', true);
+        } finally {
+          pin.disabled = false;
+        }
+      });
+      actions.append(pin);
+
       if (!extension.bundled) {
         const remove = document.createElement('button');
         remove.className = 'remove-button';
@@ -51,9 +92,22 @@
             remove.disabled = false;
           }
         });
-        row.append(remove);
+        actions.append(remove);
       }
+      row.append(actions);
       list.append(row);
+    }
+  }
+
+  async function openExtension(id, destination) {
+    try {
+      const result = destination === 'popup'
+        ? await window.browser.extensions.openPopup(id)
+        : await window.browser.extensions.openWebsite(id);
+      if (!result.ok) setStatus(result.error || `Could not open extension ${destination}.`, true);
+    } catch (error) {
+      console.error(`Could not open extension ${destination}:`, error);
+      setStatus(`Could not open extension ${destination}.`, true);
     }
   }
 

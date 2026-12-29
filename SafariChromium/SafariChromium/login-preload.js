@@ -9,6 +9,14 @@ contextBridge.exposeInMainWorld('startPageFavorites', {
   },
 });
 
+contextBridge.exposeInMainWorld('startPageExtensions', {
+  list: () => ipcRenderer.invoke('startpage:extensions-list'),
+  openPinned: (id) => ipcRenderer.invoke('startpage:open-pinned-extension', id),
+  onUpdated: (callback) => {
+    ipcRenderer.on('extensions:pinned-updated', (_event, extensions) => callback(extensions));
+  },
+});
+
 const loginFieldSelector = [
   'input[type="password"]',
   'input[autocomplete="username"]',

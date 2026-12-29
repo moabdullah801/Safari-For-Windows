@@ -58,4 +58,11 @@ code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
 .extension-details strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .extension-details small { color: var(--muted); font-size: 11px; }
 .remove-button { color: var(--danger); }
-@media (max-width: 560px) { body { padding: 20px 16px 32px; } .extensions-header { padding-bottom: 18px; } }
+.extension-row-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.extension-row-actions button { min-height: 30px; padding: 0 9px; font-size: 11px; }
+@media (max-width: 560px) {
+  body { padding: 20px 16px 32px; }
+  .extensions-header { padding-bottom: 18px; }
+  .extension-row { align-items: flex-start; flex-direction: column; padding: 12px 0; }
+  .extension-row-actions { justify-content: flex-start; }
+}
