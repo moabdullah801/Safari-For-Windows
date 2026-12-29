@@ -10,10 +10,12 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const { fileURLToPath } = require('url');
 const { autoUpdater } = require('electron-updater');
+const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
 const visibleChromeHeight = (w) => w.win.isFullScreen() ? 0 : CHROME_HEIGHT;
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
+const CRX_EXTENSION_ROOT = path.join(app.getPath('userData'), 'crx-extensions');
 const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'safari://newtab';
@@ -2310,6 +2312,70 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
   }
 });
 
+async function installCrxFile(filePath) {
+  try {
+    const { zipOffset, hash } = await inspectCrxFile(filePath);
+    const directory = path.join(CRX_EXTENSION_ROOT, hash);
+    const alreadyConfigured = settings.extraExtensions.some((stored) => path.resolve(stored) === directory);
+    const existing = session.defaultSession.extensions.getAllExtensions()
+      .find((extension) => path.resolve(extension.path) === directory);
+    if (existing) {
+      return { ok: true, extension: { id: existing.id, name: existing.name, version: existing.version } };
+    }
+
+    await fs.promises.mkdir(CRX_EXTENSION_ROOT, { recursive: true });
+    const stagingDirectory = fs.mkdtempSync(path.join(CRX_EXTENSION_ROOT, '.install-'));
+    let extension;
+    try {
+      const extractedDirectory = await extractCrxFile(filePath, zipOffset, stagingDirectory);
+
+      const manifestPath = path.join(extractedDirectory, 'manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (!manifest.name || !manifest.version) {
+        throw new Error('The CRX package has no valid extension manifest.');
+      }
+
+      if (fs.existsSync(directory)) fs.rmSync(directory, { recursive: true, force: true });
+      fs.renameSync(extractedDirectory, directory);
+      extension = await session.defaultSession.extensions.loadExtension(directory, { allowFileAccess: true });
+      const previousDirectories = settings.extraExtensions;
+      settings.extraExtensions = [...new Set([...previousDirectories, directory])];
+      if (!saveSettings()) {
+        settings.extraExtensions = previousDirectories;
+        session.defaultSession.extensions.removeExtension(extension.id);
+        extension = null;
+        throw new Error('The extension loaded but its installation could not be saved.');
+      }
+      userExtensionIds.get(session.defaultSession)?.set(directory, extension.id);
+      publishPinnedExtensions();
+      return { ok: true, extension: { id: extension.id, name: extension.name, version: extension.version } };
+    } catch (error) {
+      if (extension) session.defaultSession.extensions.removeExtension(extension.id);
+      if (!alreadyConfigured && fs.existsSync(directory)) {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+      throw error;
+    } finally {
+      fs.rmSync(stagingDirectory, { recursive: true, force: true });
+    }
+  } catch (error) {
+    console.error('Could not install CRX extension:', error);
+    return { ok: false, error: error.message || 'Could not install CRX extension.' };
+  }
+}
+
+ipcMain.handle('extensions:install-crx', async (event) => {
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const selection = await dialog.showOpenDialog(owner, {
+    title: 'Select a Chrome extension package',
+    properties: ['openFile'],
+    filters: [{ name: 'Chrome extension package', extensions: ['crx'] }],
+  });
+  if (selection.canceled || !selection.filePaths[0]) return { ok: false, canceled: true };
+  return installCrxFile(selection.filePaths[0]);
+});
+
 ipcMain.handle('extensions:remove', (event, extensionId) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   const extensions = session.defaultSession.extensions;
@@ -2317,6 +2383,9 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
   if (path.resolve(extension.path) === path.resolve(UBLOCK_DIR)) return { ok: false, error: 'Manage uBlock Origin with its Settings toggle.' };
   const directory = path.resolve(extension.path);
+  const crxDirectory = path.resolve(CRX_EXTENSION_ROOT);
+  const crxRelativePath = path.relative(crxDirectory, directory);
+  const isManagedCrxDirectory = /^[a-f0-9]{64}$/i.test(crxRelativePath);
   const previousDirectories = settings.extraExtensions;
   const previousPinned = settings.pinnedExtensions;
   settings.extraExtensions = previousDirectories.filter((item) => path.resolve(item) !== directory);
@@ -2328,6 +2397,13 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
   }
   extensions.removeExtension(extension.id);
   userExtensionIds.get(session.defaultSession)?.delete(directory);
+  if (isManagedCrxDirectory) {
+    try {
+      fs.rmSync(directory, { recursive: true, force: true });
+    } catch (err) {
+      console.warn('Installed CRX files could not be removed:', err && err.message);
+    }
+  }
   publishPinnedExtensions();
   return { ok: true };
 });

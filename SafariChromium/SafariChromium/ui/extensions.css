@@ -42,6 +42,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .extension-actions > div:first-child p, .section-note, .status { color: var(--muted); font-size: 12px; }
 .extension-actions > div:first-child p { margin: 5px 0 0; }
 .action-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; }
+.trust-warning { align-self: center; padding: 0 4px; color: var(--danger); font-size: 11px; }
 .secondary-button, .primary-button, .remove-button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); white-space: nowrap; }
 .secondary-button:hover, .remove-button:hover { border-color: var(--accent); }
 .primary-button { border-color: var(--accent); background: var(--accent); color: #fff; }

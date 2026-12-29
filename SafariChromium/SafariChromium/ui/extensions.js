@@ -140,6 +140,26 @@
     }
   });
 
+  $('#install-crx').addEventListener('click', async () => {
+    const button = $('#install-crx');
+    button.disabled = true;
+    try {
+      const result = await window.browser.extensions.installCrx();
+      if (result.canceled) return;
+      if (!result.ok) {
+        setStatus(result.error || 'Could not install CRX extension.', true);
+        return;
+      }
+      await refreshExtensions();
+      setStatus(`${result.extension.name} installed.`);
+    } catch (error) {
+      console.error('Could not install CRX extension:', error);
+      setStatus('Could not install CRX extension.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $('#load-extension').addEventListener('click', async () => {
     const button = $('#load-extension');
     button.disabled = true;

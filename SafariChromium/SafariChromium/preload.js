@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('browser', {
   extensions: {
     list: () => ipcRenderer.invoke('extensions:list'),
     loadUnpacked: () => ipcRenderer.invoke('extensions:load-unpacked'),
+    installCrx: () => ipcRenderer.invoke('extensions:install-crx'),
     remove: (id) => ipcRenderer.invoke('extensions:remove', id),
     pin: (id, pinned) => ipcRenderer.invoke('extensions:pin', id, pinned),
     openPopup: (id) => ipcRenderer.invoke('extensions:open-popup', id),
