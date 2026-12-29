@@ -5,7 +5,7 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 ## What's included
 
 - **Safari-inspired start page:** persistent favorites you can add or remove, plus a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
-- **Theme customization:** choose a Start Page background preset, custom color, or local wallpaper; adjust wallpaper display width, height, and zoom without changing the original file; set Prism Warp Liquid Glass transparency and distortion for the toolbar and Start Page; show or hide optional toolbar buttons.
+- **Theme customization:** choose a Start Page background preset, custom color, or local wallpaper; adjust wallpaper display width, height, and zoom without changing the original file; enable Prism Warp Liquid Glass for both the toolbar and Start Page, then adjust its transparency and distortion; show or hide optional toolbar buttons.
 - **Connection failures:** when a website cannot load, Safari offers a retry and an offline game while you wait.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.

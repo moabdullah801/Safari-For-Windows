@@ -48,7 +48,6 @@ const SETTINGS_DEFAULTS = {
   startPageImageHeight: 100,
   startPageImageZoom: 100,
   liquidGlass: false,
-  startPageLiquidGlass: true,
   glassTransparency: 35,
   glassDistortion: 50,
   visibleToolbarButtons: DEFAULT_TOOLBAR_BUTTONS,
@@ -112,6 +111,7 @@ try {
   const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
   settings = { ...settings, ...saved };
 } catch (_) { /* first run */ }
+delete settings.startPageLiquidGlass;
 if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme === 'system') {
   // Keep the saved theme selection.
 } else {
@@ -843,7 +843,7 @@ function loadTabURL(tab, url) {
         imageWidth: settings.startPageImageWidth,
         imageHeight: settings.startPageImageHeight,
         imageZoom: settings.startPageImageZoom,
-        liquidGlass: settings.startPageLiquidGlass,
+        liquidGlass: settings.liquidGlass,
         glassTransparency: settings.glassTransparency,
         glassDistortion: settings.glassDistortion,
       },
@@ -2500,7 +2500,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'startPageLiquidGlass']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2539,7 +2539,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.startPageImageWidth !== settings.startPageImageWidth
       || previous.startPageImageHeight !== settings.startPageImageHeight
       || previous.startPageImageZoom !== settings.startPageImageZoom
-      || previous.startPageLiquidGlass !== settings.startPageLiquidGlass
+      || previous.liquidGlass !== settings.liquidGlass
       || previous.glassTransparency !== settings.glassTransparency
       || previous.glassDistortion !== settings.glassDistortion) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {

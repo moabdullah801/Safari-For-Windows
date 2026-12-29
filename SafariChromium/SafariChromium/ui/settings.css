@@ -48,7 +48,6 @@ h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .range-row > span { display: flex; justify-content: space-between; gap: 12px; }
 .range-row output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .range-row input[type="range"] { width: 100%; min-height: 0; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
-.subsection-heading { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .settings-section[hidden] { display: none; }
 .update-row { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 18px; }
 .update-row > div { min-width: 0; }

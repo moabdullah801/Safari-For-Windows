@@ -15,7 +15,7 @@
   const validPercent = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   const transparency = validPercent(glassTransparency, 0, 100) ? glassTransparency : 35;
   const distortion = validPercent(glassDistortion, 0, 100) ? glassDistortion : 50;
-  document.body.classList.toggle('start-liquid-glass', query.get('liquidGlass') !== 'false');
+  document.body.classList.toggle('start-liquid-glass', query.get('liquidGlass') === 'true');
   document.body.style.setProperty('--glass-opacity', `${100 - transparency}%`);
   document.body.style.setProperty('--glass-warp-opacity', `${distortion * 0.32}%`);
   document.body.style.setProperty('--glass-blur', `${8 + distortion * 0.16}px`);
