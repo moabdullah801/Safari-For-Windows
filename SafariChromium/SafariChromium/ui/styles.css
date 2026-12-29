@@ -297,31 +297,21 @@ body.private .private-badge { display: inline-block; }
 .icon-btn.has-flagged-download svg { color: #d64538; }
 
 body.liquid-glass #chrome {
-  position: relative;
-  isolation: isolate;
-  background: linear-gradient(125deg,
-    rgb(var(--glass-rgb-a) / var(--glass-opacity)),
-    rgb(var(--glass-rgb-b) / var(--glass-opacity)) 38%,
-    rgb(var(--glass-rgb-c) / var(--glass-opacity)) 72%,
-    rgb(var(--glass-rgb-a) / var(--glass-opacity)));
+  background:
+    linear-gradient(112deg, transparent 20%, rgb(95 230 255 / var(--glass-warp-opacity)) 38%, transparent 48%),
+    linear-gradient(248deg, transparent 42%, rgb(255 104 218 / var(--glass-warp-opacity)) 58%, transparent 72%),
+    linear-gradient(125deg,
+      rgb(var(--glass-rgb-a) / var(--glass-opacity)),
+      rgb(var(--glass-rgb-b) / var(--glass-opacity)) 38%,
+      rgb(var(--glass-rgb-c) / var(--glass-opacity)) 72%,
+      rgb(var(--glass-rgb-a) / var(--glass-opacity)));
   border-bottom-color: var(--glass-border);
   box-shadow: var(--glass-shadow);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
-body.liquid-glass #chrome::after {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  background:
-    linear-gradient(112deg, transparent 20%, rgb(95 230 255 / var(--glass-warp-opacity)) 38%, transparent 48%),
-    linear-gradient(248deg, transparent 42%, rgb(255 104 218 / var(--glass-warp-opacity)) 58%, transparent 72%);
-  content: "";
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
 body.liquid-glass .toolbar,
-body.liquid-glass .tabs-row { position: relative; z-index: 1; background: transparent; }
+body.liquid-glass .tabs-row { background: transparent; }
 body.liquid-glass .address-wrap {
   background: rgb(var(--glass-rgb-field) / var(--glass-opacity));
   border-color: var(--glass-field-border);
