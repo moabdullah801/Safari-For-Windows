@@ -13,6 +13,8 @@ const { autoUpdater } = require('electron-updater');
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
 const visibleChromeHeight = (w) => w.win.isFullScreen() ? 0 : CHROME_HEIGHT;
+const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
+const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'safari://newtab';
 const SEARCH_ENGINES = {
@@ -69,6 +71,7 @@ let nextTabId = 1;
 let nextGroupId = 1;
 const windows = new Set();
 const settingsWindows = new Set();
+const extensionWindows = new Set();
 const configuredSessions = new WeakSet();
 let updateStatus = 'Updates are checked when Safari starts.';
 let updateCheckPromise = null;
@@ -700,8 +703,8 @@ function setSplitPickerOpen(w, open) {
 }
 
 // ---------- tabs ----------
-function createTab(w, url, activateNow = true) {
-  const tab = { id: nextTabId++, view: null, title: 'New Tab', url: '', favicon: '', loading: false, groupId: null, lastActivatedAt: Date.now(), hibernated: false };
+function createTab(w, url, activateNow = true, userAgent) {
+  const tab = { id: nextTabId++, view: null, title: 'New Tab', url: '', favicon: '', loading: false, groupId: null, lastActivatedAt: Date.now(), hibernated: false, userAgent };
   w.tabs.push(tab);
   attachTabView(w, tab);
 
@@ -723,10 +726,11 @@ function attachTabView(w, tab) {
     },
   });
   const wc = tab.view.webContents;
+  if (tab.userAgent) wc.setUserAgent(tab.userAgent);
 
   // Links that try to open a new window open a new tab instead.
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:/i.test(target)) createTab(w, target, true);
+    if (/^https?:/i.test(target)) createTab(w, target, true, tab.userAgent);
     return { action: 'deny' };
   });
   wc.on('page-title-updated', (_e, title) => {
@@ -1024,6 +1028,8 @@ function renameGroup(w, id, name) {
 }
 
 let settingsWindow = null;
+let extensionWindow = null;
+let extensionWindowOwner = null;
 
 function openSettings(w) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
@@ -1054,6 +1060,49 @@ function openSettings(w) {
 
 function isSettingsSender(sender) {
   return [...settingsWindows].some((win) => !win.isDestroyed() && win.webContents === sender);
+}
+
+function isExtensionManagerSender(sender) {
+  return [...extensionWindows].some((win) => !win.isDestroyed() && win.webContents === sender);
+}
+
+function openExtensionManager(w) {
+  extensionWindowOwner = w;
+  if (extensionWindow && !extensionWindow.isDestroyed()) {
+    extensionWindow.focus();
+    return;
+  }
+  const managerWindow = new BrowserWindow({
+    width: 720,
+    height: 620,
+    minWidth: 520,
+    minHeight: 420,
+    title: 'Safari Extensions',
+    parent: w && !w.win.isDestroyed() ? w.win : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  extensionWindow = managerWindow;
+  extensionWindows.add(managerWindow);
+  managerWindow.setMenuBarVisibility(false);
+  managerWindow.on('closed', () => {
+    extensionWindows.delete(managerWindow);
+    if (extensionWindow === managerWindow) {
+      extensionWindow = null;
+      extensionWindowOwner = null;
+    }
+  });
+  managerWindow.loadFile(path.join(__dirname, 'ui', 'extensions.html'));
+}
+
+function openExtensionStore(w) {
+  if (!w || w.win.isDestroyed()) return false;
+  createTab(w, CHROME_STORE_URL, true, CHROME_STORE_USER_AGENT);
+  w.win.focus();
+  return true;
 }
 
 function openDownloads(w) {
@@ -1356,7 +1405,7 @@ function pageContextMenuItems(w, tab, params) {
 
   if (webLink) {
     items.push(
-      { label: 'Open Link in New Tab', click: () => createTab(w, params.linkURL) },
+      { label: 'Open Link in New Tab', click: () => createTab(w, params.linkURL, true, tab.userAgent) },
       { label: 'Open Link in This Tab', click: () => wc.loadURL(params.linkURL).catch(() => {}) },
       { label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) },
       { label: 'Download Linked File...', click: () => wc.downloadURL(params.linkURL) },
@@ -1554,8 +1603,8 @@ function showDotsMenu(w, x, y) {
 
 function extensionsMenuItems(w) {
   return [
-    { label: 'Chrome Web Store', click: () => createTab(w, 'https://chromewebstore.google.com/') },
-    { label: 'Manage Extensions...', click: () => openSettings(w) },
+    { label: 'Chrome Web Store', click: () => openExtensionStore(w) },
+    { label: 'Manage Extensions...', click: () => openExtensionManager(w) },
   ];
 }
 
@@ -1578,13 +1627,21 @@ ipcMain.handle('settings:get', (event) => {
     updateStatus,
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
     secureStorageAvailable: isVaultEncryptionAvailable(),
-    extensions: session.defaultSession.extensions.getAllExtensions().map((extension) => ({
-      id: extension.id,
-      name: extension.name,
-      version: extension.version,
-      bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
-    })),
   };
+});
+
+function extensionSnapshots() {
+  return session.defaultSession.extensions.getAllExtensions().map((extension) => ({
+    id: extension.id,
+    name: extension.name,
+    version: extension.version,
+    bundled: path.resolve(extension.path) === path.resolve(UBLOCK_DIR),
+  }));
+}
+
+ipcMain.handle('extensions:list', (event) => {
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return { ok: true, theme: settings.theme, extensions: extensionSnapshots() };
 });
 
 ipcMain.handle('settings:save', (event, updates = {}) => {
@@ -1667,7 +1724,7 @@ ipcMain.handle('updates:check', (event) => {
 });
 
 ipcMain.handle('extensions:load-unpacked', async (event) => {
-  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   const owner = BrowserWindow.fromWebContents(event.sender);
   const selection = await dialog.showOpenDialog(owner, {
     title: 'Select an unpacked extension folder',
@@ -1697,7 +1754,7 @@ ipcMain.handle('extensions:load-unpacked', async (event) => {
 });
 
 ipcMain.handle('extensions:remove', (event, extensionId) => {
-  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   const extensions = session.defaultSession.extensions;
   const extension = extensions.getAllExtensions().find((item) => item.id === extensionId);
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
@@ -1715,11 +1772,10 @@ ipcMain.handle('extensions:remove', (event, extensionId) => {
 });
 
 ipcMain.handle('extensions:open-store', (event) => {
-  if (!isSettingsSender(event.sender)) return { ok: false };
-  const w = [...windows].find((browserWindow) => !browserWindow.win.isDestroyed());
-  if (!w) return { ok: false };
-  createTab(w, 'https://chromewebstore.google.com/');
-  return { ok: true };
+  if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return openExtensionStore(extensionWindowOwner)
+    ? { ok: true }
+    : { ok: false, error: 'No Safari window is available.' };
 });
 
 ipcMain.handle('passwords:list', (event) => {
@@ -1845,6 +1901,7 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'win':
       if (p.action === 'min') w.win.minimize();
       else if (p.action === 'max') (w.win.isMaximized() ? w.win.unmaximize() : w.win.maximize());
+      else if (p.action === 'fullscreen') w.win.setFullScreen(!w.win.isFullScreen());
       else if (p.action === 'close') w.win.close();
       break;
   }

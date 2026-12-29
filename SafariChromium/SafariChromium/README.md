@@ -7,11 +7,12 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Safari-inspired start page:** favorites, quick links, and a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.
+- **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip.
 - **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu.
 - **Install websites:** choose "Install This Site as an App" from the top-right menu to add a Windows desktop shortcut that opens the site in its own browser window.
 - **Cookies and cache:** both are enabled by default. Cookie handling can be changed in Settings; disabling or re-enabling cache files takes effect after restart. Clear cookies or cached files separately from the Cookies & Cache section.
 - **Downloads:** open the standalone Downloads window from the toolbar to track progress and manage files. Downloads use a temporary quarantine path, then Windows Defender scans them when available. Threat detections, risky executable/document types, and unavailable scans are flagged for an explicit Keep/Delete choice; SHA-256 is shown for verification.
-- **Extensions:** open the Extensions button to visit the Chrome Web Store or manage extensions. Extracted extensions can be loaded and removed in Settings.
+- **Extensions:** use the Extensions button to open a dedicated manager, browse the Chrome Web Store, load unpacked extensions, or remove them. Store pages use a Chrome-compatible user agent for browsing; direct one-click installation is not supported by Electron.
 - **Performance:** see current app RAM/CPU use, choose a best-effort RAM target, and hibernate idle background tabs. Recommended settings are based on detected RAM and logical CPU count.
 - **Advanced settings:** control download scanning, privacy headers, Developer Tools, JavaScript, WebAssembly, cookies, and uBlock Origin.
 - **Settings:** toggle JavaScript and uBlock Origin, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
@@ -57,7 +58,8 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 | `login-preload.js` | Detects focused login fields and sends coordinates only to the main process |
 | `ui/index.html`, `ui/styles.css`, `ui/app.js` | Toolbar and tab strip |
 | `ui/start.html`, `ui/start.css`, `ui/start.js` | Safari-inspired new-tab page |
-| `ui/settings.html`, `ui/settings.css`, `ui/settings.js` | Preferences, site data, extensions, and password vault UI |
+| `ui/settings.html`, `ui/settings.css`, `ui/settings.js` | Preferences, site data, and password vault UI |
+| `ui/extensions.html`, `ui/extensions.css`, `ui/extensions.js` | Extension manager |
 | `assets/safari-night.svg`, `assets/safari.ico` | Original compass mark for the start page and Windows shortcut |
 | `package.json` | Dependencies and build settings |
 
@@ -75,7 +77,7 @@ The extension is loaded with Electron's extension support, which only implements
 - There is no history panel yet. History is saved to `history.json` in the app data folder, and "Clear History" is in the "..." menu.
 - Passwords are not automatically captured; autofill requires choosing an entry. Import requires a CSV export from Chrome or Edge; direct profile migration is not implemented.
 - Passkey creation and selection depend on supported websites, Chromium WebAuthn, and Windows Hello or a security key. The app does not export or store passkey private keys.
-- Website desktop shortcuts are currently Windows-only. Chrome Web Store extensions can be browsed, but the store's install flow is not supported by Electron; load unpacked extension folders from Settings instead.
+- Website desktop shortcuts are currently Windows-only. Chrome Web Store extensions can be browsed, but the store's install flow is not supported by Electron; load an extracted extension folder from the Extensions manager instead.
 - Automatic updates require the installed NSIS build and a matching tagged GitHub Release. Portable builds and unpackaged development runs do not auto-update.
 - Download scanning uses Windows Defender's command-line scanner when available; it is not a replacement for dedicated antivirus software. If the scanner is missing or cannot verify a download, Safari warns but cannot certify that file as safe.
 - Electron cannot hard-cap CPU usage, and the RAM target is best-effort. Hibernating a page releases background renderer memory but reloads it when selected, so unsaved page state may be lost.

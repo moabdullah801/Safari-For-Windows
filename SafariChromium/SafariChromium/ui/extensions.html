@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Safari Extensions</title>
+  <link rel="stylesheet" href="extensions.css">
+</head>
+<body>
+  <header class="extensions-header">
+    <img src="../assets/safari-night.svg" alt="">
+    <div><p class="eyebrow">Safari for Windows</p><h1>Extensions</h1></div>
+  </header>
+
+  <main>
+    <section class="extension-actions" aria-label="Extension actions">
+      <div>
+        <h2>Find extensions</h2>
+        <p>Browse the Chrome Web Store or load an extension folder from your computer.</p>
+      </div>
+      <div class="action-buttons">
+        <button id="open-extension-store" class="secondary-button" type="button">Browse Chrome Web Store</button>
+        <button id="load-extension" class="primary-button" type="button">Load unpacked</button>
+      </div>
+      <p class="section-note">The Web Store is available for browsing. Its one-click install requires Chrome; to add an extension here, choose its extracted folder containing <code>manifest.json</code>.</p>
+    </section>
+
+    <section class="installed-extensions">
+      <div class="section-heading">
+        <h2>Installed extensions</h2>
+        <button id="refresh-extensions" class="secondary-button" type="button">Refresh</button>
+      </div>
+      <p id="extensions-status" class="status" role="status" aria-live="polite">Loading extensions...</p>
+      <div id="extension-list" class="extension-list"></div>
+    </section>
+  </main>
+
+  <script src="extensions.js"></script>
+</body>
+</html>

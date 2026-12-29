@@ -45,6 +45,11 @@
     $('max').innerHTML = state.maximized
       ? '<svg viewBox="0 0 10 10"><path d="M3 1.5h5.5V7M1.5 3h5.5v5.5H1.5z"/></svg>'
       : '<svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7"/></svg>';
+    $('fullscreen').title = state.fullscreen ? 'Exit full screen (F11)' : 'Enter full screen (F11)';
+    $('fullscreen').setAttribute('aria-label', state.fullscreen ? 'Exit full screen' : 'Enter full screen');
+    $('fullscreen').innerHTML = state.fullscreen
+      ? '<svg viewBox="0 0 16 16"><path d="M6 2v4H2m8-4v4h4m-8 8v-4H2m8 4v-4h4"/></svg>'
+      : '<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';
 
     $('shield').classList.toggle('off', !state.blockerOn);
     $('shield').title = state.blockerOn
@@ -326,6 +331,7 @@
   });
   $('min').addEventListener('click', () => send('win', { action: 'min' }));
   $('max').addEventListener('click', () => send('win', { action: 'max' }));
+  $('fullscreen').addEventListener('click', () => send('win', { action: 'fullscreen' }));
   $('close').addEventListener('click', () => send('win', { action: 'close' }));
 
   // ---------- address bar ----------

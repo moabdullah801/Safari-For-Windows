@@ -122,46 +122,6 @@
     }
   }
 
-  function renderExtensions(extensions) {
-    const list = $('#extension-list');
-    list.replaceChildren();
-    if (!extensions.length) {
-      const empty = document.createElement('p');
-      empty.className = 'section-note';
-      empty.textContent = 'No extensions loaded.';
-      list.append(empty);
-      return;
-    }
-    for (const extension of extensions) {
-      const row = document.createElement('div');
-      row.className = 'extension-row';
-      const details = document.createElement('div');
-      const name = document.createElement('strong');
-      name.textContent = extension.name;
-      const version = document.createElement('small');
-      version.textContent = `Version ${extension.version}${extension.bundled ? ' · Built in' : ''}`;
-      details.append(name, version);
-      row.append(details);
-      if (!extension.bundled) {
-        const remove = document.createElement('button');
-        remove.className = 'mini-button remove-button';
-        remove.type = 'button';
-        remove.textContent = 'Remove';
-        remove.addEventListener('click', async () => {
-          const result = await window.browser.settings.removeExtension(extension.id);
-          if (!result.ok) {
-            setStatus(settingsStatus, result.error || 'Could not remove extension.', true);
-            return;
-          }
-          const current = await window.browser.settings.get();
-          renderExtensions(current.extensions || []);
-        });
-        row.append(remove);
-      }
-      list.append(row);
-    }
-  }
-
   window.browser.settings.get().then((settings) => {
     if (!settings) {
       setStatus(settingsStatus, 'Could not load settings from Safari.', true);
@@ -172,7 +132,6 @@
     $('#update-status').textContent = settings.updateStatus;
     $('#hardware-info').textContent = `Detected ${settings.hardwareInfo.memoryGB} GB RAM and ${settings.hardwareInfo.cpuCores} logical CPUs.`;
     setControls(settings);
-    renderExtensions(settings.extensions || []);
     $('#default-status').textContent = settings.defaultBrowser
       ? 'Safari has registered HTTP handling. Windows may require confirmation in Default apps.'
       : 'Choose Safari in Windows Default apps to open web links here.';
@@ -233,23 +192,6 @@
       setStatus(passwordStatus, 'Password saved in the encrypted vault.');
       renderPasswords();
     }
-  });
-
-  $('#open-extension-store').addEventListener('click', async () => {
-    const result = await window.browser.settings.openExtensionStore();
-    if (!result.ok) setStatus(settingsStatus, 'Could not open a browser tab for the Web Store.', true);
-  });
-
-  $('#load-extension').addEventListener('click', async () => {
-    const result = await window.browser.settings.loadUnpackedExtension();
-    if (result.canceled) return;
-    if (!result.ok) {
-      setStatus(settingsStatus, result.error || 'Could not load extension.', true);
-      return;
-    }
-    const current = await window.browser.settings.get();
-    renderExtensions(current.extensions || []);
-    setStatus(settingsStatus, `${result.extension.name} loaded.`);
   });
 
   $('#check-updates').addEventListener('click', async () => {

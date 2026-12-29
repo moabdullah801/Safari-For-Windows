@@ -208,6 +208,8 @@ body.private .private-badge { display: inline-block; }
 .win-controls button:hover { background: var(--hover); }
 .win-controls button.close:hover { background: #e81123; color: #fff; }
 .win-controls svg { width: 10px; height: 10px; stroke-width: 1.2; }
+.win-controls button.fullscreen-control { width: 34px; }
+.win-controls button.fullscreen-control svg { width: 13px; height: 13px; }
 
 .download-badge {
   position: absolute;
