@@ -151,7 +151,7 @@
         return;
       }
       await refreshExtensions();
-      setStatus(`${result.extension.name} installed.`);
+      setStatus(`${result.extension.name} installed. Reload open pages to activate content scripts.`);
     } catch (error) {
       console.error('Could not install CRX extension:', error);
       setStatus('Could not install CRX extension.', true);
@@ -171,7 +171,7 @@
         return;
       }
       await refreshExtensions();
-      setStatus(`${result.extension.name} loaded.`);
+      setStatus(`${result.extension.name} loaded. Reload open pages to activate content scripts.`);
     } catch (error) {
       console.error('Could not load extension:', error);
       setStatus('Could not load extension.', true);

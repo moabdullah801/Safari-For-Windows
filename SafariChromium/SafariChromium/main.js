@@ -696,6 +696,27 @@ function normalizeInput(input) {
 }
 
 function loadTabURL(tab, url) {
+  if (tab.ses === session.defaultSession && !tab.extensionsReady) {
+    const extensionsReady = extensionLoadPromises.get(tab.ses);
+    if (extensionsReady) {
+      tab.pendingURL = url;
+      if (!tab.waitingForExtensions) {
+        tab.waitingForExtensions = true;
+        const resumeNavigation = (error) => {
+          if (error) console.warn('Extensions did not finish loading before page navigation:', error && error.message);
+          tab.extensionsReady = true;
+          tab.waitingForExtensions = false;
+          const pendingURL = tab.pendingURL;
+          tab.pendingURL = null;
+          if (pendingURL && tab.view && !tab.view.webContents.isDestroyed()) loadTabURL(tab, pendingURL);
+        };
+        extensionsReady.then(() => resumeNavigation(), resumeNavigation);
+      }
+      return;
+    }
+    tab.extensionsReady = true;
+  }
+
   const wc = tab.view.webContents;
   if (url === HOME_PAGE) {
     tab.isStartPage = true;
