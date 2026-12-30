@@ -10,6 +10,7 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Connection failures:** when a website cannot load, Safari offers a retry and an offline game while you wait.
 - **Safari look:** unified toolbar, original compass app mark, rounded tabs, and system/light/dark themes.
 - **Tab groups:** drag tabs onto each other to create a group, onto a group label to join it, or use the toolbar and menu. Tabs animate as they move; New Tab sits at the end of the strip.
+- **Session recovery:** when Safari starts, choose to restore the previous regular tabs or start fresh. The current regular session is saved as tabs open, change, and close; private tabs are never saved.
 - **Tab context menu:** right-click a tab to mute, duplicate, pin, refresh, close, manage its group, or change split-screen membership.
 - **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip; press F11 or Escape to exit.
 - **Private tabs:** use the mask button beside New Tab to open an isolated private tab.
@@ -29,6 +30,7 @@ A Safari-style privacy browser for Windows, built on Chromium using Electron.
 - **Passkeys:** supported HTTPS sites can use Chromium WebAuthn with Windows Hello or a security key. Passkeys are created and managed by the site and Windows credential provider, not stored in the browser vault.
 - **Privacy:**
   - Safari Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list. Rebuild it with `node tools/build-blocklist.js`.
+  - GitHub and Codespaces service domains are excluded from the host blocker so Codespaces workspaces and their connections can load.
   - Sends Do Not Track and Global Privacy Control headers.
   - Denies camera, microphone, location and notification prompts by default.
   - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.

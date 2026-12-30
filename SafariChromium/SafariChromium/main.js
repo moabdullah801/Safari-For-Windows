@@ -14,6 +14,8 @@ const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 const ProfileStore = require('./profile-store');
 const { generatePassword } = require('./password-utils');
+const SessionRecovery = require('./session-recovery');
+const { isGitHubCodespacesHost } = require('./github-codespaces');
 
 const defaultUserDataPath = app.getPath('userData');
 const profileRegistryPath = path.join(defaultUserDataPath, 'profiles.json');
@@ -143,6 +145,8 @@ let updateCheckPromise = null;
 let updatePromptOpen = false;
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+const sessionRecoveryFile = path.join(app.getPath('userData'), 'session-recovery.json');
+let restoringSession = false;
 let settings = {
   ...SETTINGS_DEFAULTS,
   visibleToolbarButtons: [...DEFAULT_TOOLBAR_BUTTONS],
@@ -219,6 +223,48 @@ function saveSettings() {
     return true;
   } catch (err) {
     console.warn('Could not save settings:', err && err.message);
+    return false;
+  }
+}
+
+function saveSessionRecovery() {
+  if (restoringSession) return;
+  const tabs = [];
+  let hasRegularWindow = false;
+  let activeIndex = 0;
+  for (const browserWindow of windows) {
+    if (browserWindow.isPrivate || browserWindow.win.isDestroyed()) continue;
+    hasRegularWindow = true;
+    for (const tab of browserWindow.tabs) {
+      if (tab.isPrivate) continue;
+      const url = tab.pendingURL || tab.url;
+      if (url !== HOME_PAGE && !/^https?:\/\//i.test(url || '')) continue;
+      if (browserWindow.activeId === tab.id) activeIndex = tabs.length;
+      tabs.push({ url: url || HOME_PAGE, title: tab.title || '' });
+    }
+  }
+  if (!tabs.length && hasRegularWindow) tabs.push({ url: HOME_PAGE, title: 'New Tab' });
+  if (!tabs.length) return;
+  const offset = Math.max(0, tabs.length - SessionRecovery.MAX_TABS);
+  const savedTabs = tabs.slice(offset);
+  try {
+    SessionRecovery.writeSession(sessionRecoveryFile, {
+      version: 1,
+      savedAt: Date.now(),
+      activeIndex: Math.max(0, Math.min(savedTabs.length - 1, activeIndex - offset)),
+      tabs: savedTabs,
+    });
+  } catch (error) {
+    console.warn('Could not save tabs for session recovery:', error.message);
+  }
+}
+
+function clearSessionRecovery() {
+  try {
+    SessionRecovery.clearSession(sessionRecoveryFile);
+    return true;
+  } catch (error) {
+    console.warn('Could not clear recovered tabs:', error.message);
     return false;
   }
 }
@@ -373,6 +419,7 @@ function clearHistory() {
 // ---------- privacy ----------
 // True if host, or any parent domain of it, is on the blocklist.
 function hostListed(host) {
+  if (isGitHubCodespacesHost(host)) return false;
   const parts = host.split('.');
   for (let i = 0; i < parts.length - 1; i++) {
     if (BLOCKED_HOSTS.has(parts.slice(i).join('.'))) return true;
@@ -993,6 +1040,7 @@ function createWindow({ isPrivate = false, url } = {}) {
   windows.add(w);
 
   win.on('close', () => {
+    saveSessionRecovery();
     for (const tab of w.tabs) {
       if (tab.ses === session.defaultSession && tab.view) untrackExtensionTab(tab.view.webContents);
     }
@@ -1101,6 +1149,7 @@ function createTab(w, url, activateNow = true, userAgent, isPrivate = w.isPrivat
   if (activateNow) activate(w, tab.id);
   else push(w);
   loadTabURL(tab, normalizeInput(url));
+  saveSessionRecovery();
   return tab;
 }
 
@@ -1140,6 +1189,7 @@ function attachTabView(w, tab) {
     tab.title = title;
     const bookmark = bookmarks.find((item) => item.url === tab.url);
     if (bookmark) { bookmark.title = title; saveBookmarks(); }
+    saveSessionRecovery();
     push(w);
   });
   wc.on('page-favicon-updated', (_e, icons) => { tab.favicon = icons[0] || ''; push(w); });
@@ -1172,6 +1222,7 @@ function attachTabView(w, tab) {
       tab.failedURL = null;
       tab.url = tab.isStartPage ? HOME_PAGE : newUrl;
     }
+    saveSessionRecovery();
     push(w);
   };
   wc.on('did-navigate', onNavigate);
@@ -1221,6 +1272,7 @@ function activate(w, id) {
   if (w.splitTabIds.includes(id)) {
     w.activeId = id;
     tab.lastActivatedAt = Date.now();
+    saveSessionRecovery();
     push(w);
     tab.view.webContents.focus();
     return;
@@ -1235,6 +1287,7 @@ function activate(w, id) {
   w.activeId = id;
   tab.lastActivatedAt = Date.now();
   showTabs(w, [tab]);
+  saveSessionRecovery();
   push(w);
   tab.view.webContents.focus();
 }
@@ -1362,6 +1415,7 @@ function closeTab(w, id) {
     showTabs(w, []);
   }
   w.tabs.splice(index, 1);
+  saveSessionRecovery();
   if (tab.ses === session.defaultSession && tab.view) untrackExtensionTab(tab.view.webContents);
   safe(() => tab.view && tab.view.webContents.close());
   clearPrivateTabData(tab, w);
@@ -3478,19 +3532,65 @@ function createStartupWindow() {
   return browserWindow;
 }
 
-app.whenReady().then(() => {
+function restorePreviousSession(savedSession) {
+  restoringSession = true;
+  try {
+    const browserWindow = createWindow({ url: savedSession.tabs[0].url });
+    for (const tab of savedSession.tabs.slice(1)) createTab(browserWindow, tab.url, false);
+    if (savedSession.activeIndex > 0) {
+      activate(browserWindow, browserWindow.tabs[savedSession.activeIndex].id);
+    }
+    return browserWindow;
+  } finally {
+    restoringSession = false;
+    saveSessionRecovery();
+  }
+}
+
+async function offerSessionRecovery() {
+  let savedSession;
+  try {
+    savedSession = SessionRecovery.readSession(sessionRecoveryFile);
+  } catch (error) {
+    console.warn('Could not read saved tabs for session recovery:', error.message);
+    clearSessionRecovery();
+    return false;
+  }
+  if (!savedSession) return false;
+
+  const result = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Restore your tabs?',
+    message: 'Safari has tabs from your previous session.',
+    detail: 'Restore them if Safari closed unexpectedly or you closed it by accident.',
+    buttons: ['Restore Tabs', 'Start Fresh'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (result.response === 0) {
+    restorePreviousSession(savedSession);
+    return true;
+  }
+  clearSessionRecovery();
+  return false;
+}
+
+app.whenReady().then(async () => {
   if (profileRegistryError) dialog.showErrorBox('Browser profiles unavailable', profileRegistryError);
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.safari.chromium');
     setDefaultWebProtocols();
   }
   const installedSite = installedSiteLaunch();
+  const startupUrl = process.argv.find((arg) => /^https?:\/\//i.test(arg));
   if (installedSite) {
     createInstalledSiteWindow(installedSite.url, installedSite.name);
+  } else if (startupUrl) {
+    createWindow({ url: startupUrl });
   } else {
-    const startupUrl = process.argv.find((arg) => /^https?:\/\//i.test(arg));
-    if (startupUrl) createWindow({ url: startupUrl });
-    else createStartupWindow();
+    const restored = await offerSessionRecovery();
+    if (!restored) createStartupWindow();
   }
   setupAutoUpdater();
   app.on('activate', () => {
