@@ -1,0 +1,42 @@
+name: Build Safari Linux Packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: SafariChromium/SafariChromium
+
+      - name: Build AppImage and Debian packages
+        run: npx electron-builder --linux AppImage deb --publish never
+        working-directory: SafariChromium/SafariChromium
+
+      - name: Generate SHA-256 checksums
+        run: sha256sum dist/*.AppImage dist/*.deb > dist/SHA256SUMS.txt
+        working-directory: SafariChromium/SafariChromium
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Safari-Linux-Packages
+          path: |
+            SafariChromium/SafariChromium/dist/*.AppImage
+            SafariChromium/SafariChromium/dist/*.deb
+            SafariChromium/SafariChromium/dist/SHA256SUMS.txt
+          if-no-files-found: error

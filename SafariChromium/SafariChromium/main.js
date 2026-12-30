@@ -63,6 +63,10 @@ const SETTINGS_DEFAULTS = {
   javascriptEnabled: true,
   adBlockEnabled: true,
   cookiesEnabled: true,
+  notificationsEnabled: false,
+  locationEnabled: false,
+  cameraEnabled: false,
+  microphoneEnabled: false,
   cacheEnabled: true,
   extensionWebRequestCompatibilityMode: false,
   extraExtensions: [],
@@ -402,11 +406,25 @@ function configureSession(ses) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
 
-  // Keep the permission surface narrow; Chromium still requires a user gesture for Pointer Lock.
-  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_SESSION_PERMISSIONS.has(permission));
-  ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(ALLOWED_SESSION_PERMISSIONS.has(permission));
+  const isPermissionAllowed = (permission, details = {}) => {
+    if (ALLOWED_SESSION_PERMISSIONS.has(permission)) return true;
+    if (permission === 'notifications') return settings.notificationsEnabled === true;
+    if (permission === 'geolocation') return settings.locationEnabled === true;
+    if (permission === 'media') {
+      const mediaTypes = Array.isArray(details?.mediaType) ? details.mediaType : [details?.mediaType];
+      return mediaTypes.length > 0 && mediaTypes.every((type) => (
+        (type === 'video' && settings.cameraEnabled === true)
+        || (type === 'audio' && settings.microphoneEnabled === true)
+      ));
+    }
+    return false;
+  };
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    callback(isPermissionAllowed(permission, details));
   });
+  ses.setPermissionCheckHandler((_wc, permission, _origin, details) => (
+    isPermissionAllowed(permission, details)
+  ));
 
   if (ses === session.defaultSession) {
     chromeExtensions = new ElectronChromeExtensions({
@@ -2514,7 +2532,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;

@@ -72,15 +72,20 @@ npm start
 
 This project uses electron-builder.
 
-To build the portable Windows version:
+From `SafariChromium/SafariChromium`, build Windows packages with:
 
 ```bash
-npx electron-builder --win portable
+npm ci
+npm run build
 ```
 
-The generated application will be placed in the `dist` folder.
+The installer and portable executable will be placed in the `dist` folder. To build Linux packages:
 
-GitHub Actions can also be used to build the Windows executable in the cloud.
+```bash
+npx electron-builder --linux AppImage deb --publish never
+```
+
+This creates AppImage and Debian packages in `dist`. GitHub Actions has separate Windows and Linux build workflows, which also run on pushes to `main`.
 
 ## 📋 Project Information
 
