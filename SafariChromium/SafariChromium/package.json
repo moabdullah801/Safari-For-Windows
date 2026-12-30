@@ -5,6 +5,7 @@
   "description": "Safari-style privacy browser built on Chromium (Electron)",
   "main": "main.js",
   "author": "",
+  "homepage": "https://github.com/moabdullah801/Safari-For-Windows",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -67,6 +68,9 @@
         "to": "26.3-wasm.html"
       }
     ],
+    "linux": {
+      "maintainer": "moabdullah801"
+    },
     "win": {
       "icon": "assets/safari.ico",
       "target": [
