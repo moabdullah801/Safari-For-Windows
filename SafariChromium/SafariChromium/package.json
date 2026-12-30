@@ -41,10 +41,14 @@
     ],
     "fileAssociations": [
       {
-        "ext": [
-          "html",
-          "htm"
-        ],
+        "ext": "html",
+        "name": "Safari HTML document",
+        "description": "HTML document opened in Safari",
+        "role": "Viewer",
+        "icon": "assets/safari.ico"
+      },
+      {
+        "ext": "htm",
         "name": "Safari HTML document",
         "description": "HTML document opened in Safari",
         "role": "Viewer",
