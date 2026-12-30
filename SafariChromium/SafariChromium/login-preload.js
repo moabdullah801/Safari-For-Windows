@@ -34,5 +34,23 @@ document.addEventListener('focusin', (event) => {
   ipcRenderer.send('login-field-focus', {
     x: Math.round(bounds.left),
     y: Math.round(bounds.bottom),
+    passwordX: Math.round(bounds.left + bounds.width / 2),
+    passwordY: Math.round(bounds.top + bounds.height / 2),
+    isPasswordField: field.type === 'password',
+  });
+}, true);
+
+document.addEventListener('submit', (event) => {
+  if (!event.isTrusted || !(event.target instanceof HTMLFormElement)) return;
+  const fields = [...event.target.querySelectorAll('input')];
+  const visible = (field) => !field.disabled && field.getClientRects().length > 0;
+  const password = fields.find((field) => field.type === 'password' && visible(field));
+  if (!password || !password.value) return;
+  const username = fields.find((field) => field !== password && visible(field)
+    && field.matches('input[autocomplete="username"], input[type="email"], input[name*="user" i], input[name*="login" i]'));
+  ipcRenderer.send('login-form-submit', {
+    url: location.href,
+    username: username ? username.value : '',
+    password: password.value,
   });
 }, true);

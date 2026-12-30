@@ -10,6 +10,8 @@ Safari brings the look and feel of Apple's Safari browser to Windows computers, 
 - **Chromium engine** – Uses Chromium through Electron to render websites.
 - **Built-in uBlock Origin** – uBlock Origin (uBO) is injected into the browser to provide ad and content blocking.
 - **Privacy-focused browsing** – Integrated content-blocking functionality.
+- **Local profiles and continuity** – Keep browser data separate by profile and move settings, bookmarks, history, favorites, and passwords with passphrase-encrypted backups.
+- **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Windows support** – Designed to run on Windows computers.
 - **Portable version** – Run the browser using a standalone `.exe` without a traditional installation.
 

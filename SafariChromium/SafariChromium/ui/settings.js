@@ -20,6 +20,7 @@
     }
     if (name === 'performance') updatePerformanceReadout();
     if (name === 'history') renderHistory();
+    if (name === 'profiles') renderProfiles();
   }
 
   function setStatus(element, message, error = false) {
@@ -297,6 +298,94 @@
     }
   }
 
+  async function renderProfiles() {
+    const list = $('#profile-list');
+    list.replaceChildren();
+    setStatus($('#profile-status'), 'Loading profiles...');
+    try {
+      const result = await window.browser.profiles.list();
+      if (!result.ok) {
+        setStatus($('#profile-status'), result.error || 'Could not load browser profiles.', true);
+        return;
+      }
+      $('#profile-current').textContent = `Current profile: ${result.current.name}`;
+      for (const profile of result.profiles) {
+        const row = document.createElement('div');
+        row.className = 'profile-row';
+        const details = document.createElement('div');
+        details.className = 'profile-row-details';
+        const name = document.createElement('strong');
+        name.textContent = profile.name;
+        const description = document.createElement('small');
+        description.textContent = profile.id === result.current.id
+          ? 'Currently active'
+          : 'Separate browser data';
+        details.append(name, description);
+        const actions = document.createElement('div');
+        actions.className = 'profile-row-actions';
+
+        if (profile.id !== result.current.id) {
+          const switchButton = document.createElement('button');
+          switchButton.className = 'mini-button';
+          switchButton.type = 'button';
+          switchButton.textContent = 'Switch';
+          switchButton.addEventListener('click', () => switchProfile(profile));
+          actions.append(switchButton);
+        }
+
+        const renameButton = document.createElement('button');
+        renameButton.className = 'mini-button';
+        renameButton.type = 'button';
+        renameButton.textContent = 'Rename';
+        renameButton.addEventListener('click', async () => {
+          const nameInput = window.prompt('Profile name', profile.name);
+          if (nameInput === null) return;
+          const renamed = await window.browser.profiles.rename(profile.id, nameInput);
+          if (!renamed.ok) {
+            setStatus($('#profile-status'), renamed.error || 'Could not rename profile.', true);
+            return;
+          }
+          await renderProfiles();
+        });
+        actions.append(renameButton);
+
+        if (profile.id !== 'default' && profile.id !== result.current.id) {
+          const deleteButton = document.createElement('button');
+          deleteButton.className = 'mini-button remove-button';
+          deleteButton.type = 'button';
+          deleteButton.textContent = 'Delete';
+          deleteButton.addEventListener('click', async () => {
+            const removed = await window.browser.profiles.delete(profile.id);
+            if (!removed.ok) {
+              if (removed.canceled) return;
+              setStatus($('#profile-status'), removed.error || 'Could not delete profile.', true);
+              return;
+            }
+            await renderProfiles();
+            if (removed.warning) setStatus($('#profile-status'), removed.warning, true);
+          });
+          actions.append(deleteButton);
+        }
+        row.append(details, actions);
+        list.append(row);
+      }
+      setStatus($('#profile-status'), '');
+    } catch (error) {
+      console.error('Could not load browser profiles:', error);
+      setStatus($('#profile-status'), 'Could not load browser profiles.', true);
+    }
+  }
+
+  async function switchProfile(profile) {
+    if (!$('#save-settings').disabled) {
+      setStatus($('#profile-status'), 'Save your settings changes before switching profiles.', true);
+      return;
+    }
+    if (!window.confirm(`Switch to "${profile.name}"? Safari will restart.`)) return;
+    const result = await window.browser.profiles.switch(profile.id);
+    if (!result.ok) setStatus($('#profile-status'), result.error || 'Could not switch profiles.', true);
+  }
+
   window.browser.settings.get().then((settings) => {
     if (!settings) {
       setStatus(settingsStatus, 'Could not load settings from Safari.', true);
@@ -400,15 +489,77 @@
 
   $('#password-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const result = await window.browser.settings.addPassword({
       url: form.get('url'), username: form.get('username'), password: form.get('password'),
     });
     if (!result.ok) setStatus(passwordStatus, result.error || 'Could not save password.', true);
     else {
-      event.currentTarget.reset();
-      setStatus(passwordStatus, 'Password saved in the encrypted vault.');
+      formElement.reset();
+      setStatus(passwordStatus, result.updated
+        ? 'Password updated in the encrypted vault.'
+        : 'Password saved in the encrypted vault.');
       renderPasswords();
+    }
+  });
+
+  $('#profile-create-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = $('#profile-create-name').value;
+    const result = await window.browser.profiles.create(name);
+    if (!result.ok) {
+      setStatus($('#profile-status'), result.error || 'Could not create profile.', true);
+      return;
+    }
+    form.reset();
+    await renderProfiles();
+    setStatus($('#profile-status'), `Created "${result.profile.name}". Switch to it when ready.`);
+  });
+
+  $('#profile-export-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const passphrase = $('#profile-export-passphrase').value;
+    if (passphrase !== $('#profile-export-confirm').value) {
+      $('#profile-export-passphrase').value = '';
+      $('#profile-export-confirm').value = '';
+      setStatus($('#profile-status'), 'The backup passphrases do not match.', true);
+      return;
+    }
+    try {
+      const result = await window.browser.profiles.export(passphrase);
+      if (!result.ok) setStatus($('#profile-status'), result.error || 'Could not export profile backup.', true);
+      else setStatus($('#profile-status'), 'Encrypted profile backup saved.');
+    } finally {
+      form.reset();
+    }
+  });
+
+  $('#profile-import-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const passphraseInput = $('#profile-import-passphrase');
+    let result;
+    try {
+      result = await window.browser.profiles.import(
+        $('#profile-import-name').value,
+        passphraseInput.value,
+      );
+    } finally {
+      passphraseInput.value = '';
+    }
+    if (!result.ok) {
+      setStatus($('#profile-status'), result.error || 'Could not import profile backup.', true);
+      return;
+    }
+    form.reset();
+    await renderProfiles();
+    setStatus($('#profile-status'), `Imported "${result.profile.name}" as a new profile.`);
+    if (window.confirm(`Switch to "${result.profile.name}" now? Safari will restart.`)) {
+      const switched = await window.browser.profiles.switch(result.profile.id);
+      if (!switched.ok) setStatus($('#profile-status'), switched.error || 'Could not switch profiles.', true);
     }
   });
 

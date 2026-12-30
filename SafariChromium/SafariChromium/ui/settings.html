@@ -17,6 +17,7 @@
     <button class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="theme">Theme</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="site">Site Settings</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="profiles">Profiles</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="startup">Startup</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="history">History</button>
     <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="performance">Performance</button>
@@ -123,6 +124,31 @@
       <p class="section-note">Clearing cookies signs you out of websites. Tracker blocking is controlled by Safari's built-in host list.</p>
     </section>
 
+    <section class="settings-section" data-settings-panel="profiles" hidden>
+      <h2>Browser profiles</h2>
+      <p id="profile-current" class="section-note"></p>
+      <p class="section-note">Profiles keep settings, bookmarks, history, passwords, and website data separate. The Personal profile keeps your existing browser data. Switching profiles restarts Safari.</p>
+      <div id="profile-list" class="profile-list"></div>
+      <form id="profile-create-form" class="profile-create-form">
+        <input id="profile-create-name" type="text" maxlength="40" placeholder="New profile name" aria-label="New profile name" required>
+        <button class="secondary-button" type="submit">Create profile</button>
+      </form>
+
+      <h2 class="profile-backup-heading">Encrypted profile backup</h2>
+      <p class="section-note">Backups include settings, bookmarks, favorites, history, and saved passwords. Cookies, active sessions, cache, extensions, and local wallpaper files are not included. Keep the passphrase safe; Safari cannot recover it.</p>
+      <form id="profile-export-form" class="profile-backup-form">
+        <input id="profile-export-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Backup passphrase (12+ characters)" aria-label="Backup passphrase" required>
+        <input id="profile-export-confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Confirm passphrase" aria-label="Confirm backup passphrase" required>
+        <button class="secondary-button" type="submit">Export current profile</button>
+      </form>
+      <form id="profile-import-form" class="profile-backup-form">
+        <input id="profile-import-name" type="text" maxlength="40" placeholder="Name for imported profile" aria-label="Name for imported profile" required>
+        <input id="profile-import-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="current-password" placeholder="Backup passphrase" aria-label="Backup passphrase for import" required>
+        <button class="secondary-button" type="submit">Import as new profile...</button>
+      </form>
+      <p id="profile-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
     <section class="settings-section startup-section" data-settings-panel="startup" hidden>
       <h2>Startup tabs</h2>
       <p class="section-note">These tabs open when Safari starts. Leave the list empty to open the start page. Changes take effect the next time Safari starts.</p>
@@ -200,6 +226,7 @@
       <div class="password-heading"><div><h2>Passwords</h2><p class="section-note">Passwords are encrypted with your operating-system credentials on this device.</p></div>
         <button id="import-passwords" class="secondary-button" type="button">Import CSV</button>
       </div>
+      <label class="toggle-row"><span><strong>Offer to save passwords</strong><small>Ask before saving or updating credentials after you submit a sign-in form</small></span><input type="checkbox" data-setting="passwordSavePromptsEnabled"></label>
       <p id="vault-note" class="section-note import-note">Export passwords as a CSV from Chrome or Edge, then import that file here. Imported passwords are stored in the encrypted local vault.</p>
       <form id="password-form" class="password-form">
         <input name="url" type="url" placeholder="Website URL" required autocomplete="url">

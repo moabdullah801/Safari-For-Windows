@@ -29,6 +29,15 @@ contextBridge.exposeInMainWorld('browser', {
     clearHistory: () => ipcRenderer.invoke('history:clear'),
     openHistoryEntry: (url) => ipcRenderer.invoke('history:open', url),
   },
+  profiles: {
+    list: () => ipcRenderer.invoke('profiles:list'),
+    create: (name) => ipcRenderer.invoke('profiles:create', name),
+    rename: (id, name) => ipcRenderer.invoke('profiles:rename', id, name),
+    delete: (id) => ipcRenderer.invoke('profiles:delete', id),
+    switch: (id) => ipcRenderer.invoke('profiles:switch', id),
+    export: (passphrase) => ipcRenderer.invoke('profiles:export', passphrase),
+    import: (name, passphrase) => ipcRenderer.invoke('profiles:import', name, passphrase),
+  },
   extensions: {
     list: () => ipcRenderer.invoke('extensions:list'),
     loadUnpacked: () => ipcRenderer.invoke('extensions:load-unpacked'),

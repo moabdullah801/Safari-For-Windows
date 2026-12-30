@@ -12,6 +12,33 @@ const { fileURLToPath, pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
 const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
+const ProfileStore = require('./profile-store');
+const { generatePassword } = require('./password-utils');
+
+const defaultUserDataPath = app.getPath('userData');
+const profileRegistryPath = path.join(defaultUserDataPath, 'profiles.json');
+let profileRegistryError = '';
+let profileRegistry;
+try {
+  profileRegistry = ProfileStore.readRegistry(profileRegistryPath);
+} catch (error) {
+  profileRegistryError = error.message;
+  console.error('Could not load browser profiles:', error.message);
+  profileRegistry = ProfileStore.createDefaultRegistry();
+}
+const requestedProfileId = process.argv
+  .find((argument) => argument.startsWith('--safari-profile='))
+  ?.slice('--safari-profile='.length) || ProfileStore.DEFAULT_PROFILE_ID;
+let activeProfile = profileRegistry.profiles.find((profile) => profile.id === requestedProfileId);
+if (!activeProfile) {
+  activeProfile = profileRegistry.profiles.find((profile) => profile.id === ProfileStore.DEFAULT_PROFILE_ID);
+  if (requestedProfileId !== ProfileStore.DEFAULT_PROFILE_ID) {
+    profileRegistryError = `The requested browser profile "${requestedProfileId}" does not exist.`;
+  }
+}
+if (activeProfile.id !== ProfileStore.DEFAULT_PROFILE_ID) {
+  app.setPath('userData', ProfileStore.profileDirectory(defaultUserDataPath, activeProfile.id));
+}
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
 const visibleChromeHeight = (w) => w.fullscreen ? 0 : CHROME_HEIGHT;
@@ -63,6 +90,7 @@ const SETTINGS_DEFAULTS = {
   javascriptEnabled: true,
   adBlockEnabled: true,
   cookiesEnabled: true,
+  passwordSavePromptsEnabled: true,
   notificationsEnabled: false,
   locationEnabled: false,
   cameraEnabled: false,
@@ -108,6 +136,7 @@ const settingsWindows = new Set();
 const extensionWindows = new Set();
 const configuredSessions = new WeakSet();
 const appInitiatedExtensionTabRemovals = new WeakSet();
+const pendingPasswordPrompts = new WeakSet();
 let chromeExtensions = null;
 let updateStatus = 'Updates are checked when Safari starts.';
 let updateCheckPromise = null;
@@ -150,6 +179,9 @@ if (!Number.isInteger(settings.startPageImageZoom) || settings.startPageImageZoo
   settings.startPageImageZoom = SETTINGS_DEFAULTS.startPageImageZoom;
 }
 if (typeof settings.liquidGlass !== 'boolean') settings.liquidGlass = SETTINGS_DEFAULTS.liquidGlass;
+if (typeof settings.passwordSavePromptsEnabled !== 'boolean') {
+  settings.passwordSavePromptsEnabled = SETTINGS_DEFAULTS.passwordSavePromptsEnabled;
+}
 if (typeof settings.startPageLiquidGlass !== 'boolean') settings.startPageLiquidGlass = SETTINGS_DEFAULTS.startPageLiquidGlass;
 for (const key of ['glassTransparency', 'glassDistortion']) {
   if (!Number.isInteger(settings[key]) || settings[key] < 0 || settings[key] > 100) {
@@ -1656,18 +1688,24 @@ function openDownloads(w) {
 
 function setDefaultWebProtocols() {
   if (app.isPackaged) {
-    app.setAsDefaultProtocolClient('http');
-    app.setAsDefaultProtocolClient('https');
+    app.setAsDefaultProtocolClient('http', process.execPath, [`--safari-profile=${activeProfile.id}`]);
+    app.setAsDefaultProtocolClient('https', process.execPath, [`--safari-profile=${activeProfile.id}`]);
     return;
   }
   const projectPath = path.resolve(process.argv[1] || '.');
-  app.setAsDefaultProtocolClient('http', process.execPath, [projectPath]);
-  app.setAsDefaultProtocolClient('https', process.execPath, [projectPath]);
+  const args = [projectPath, `--safari-profile=${activeProfile.id}`];
+  app.setAsDefaultProtocolClient('http', process.execPath, args);
+  app.setAsDefaultProtocolClient('https', process.execPath, args);
 }
 
 function isDefaultWebProtocol(protocol) {
-  if (app.isPackaged) return app.isDefaultProtocolClient(protocol);
-  return app.isDefaultProtocolClient(protocol, process.execPath, [path.resolve(process.argv[1] || '.')]);
+  if (app.isPackaged) {
+    return app.isDefaultProtocolClient(protocol, process.execPath, [`--safari-profile=${activeProfile.id}`]);
+  }
+  return app.isDefaultProtocolClient(protocol, process.execPath, [
+    path.resolve(process.argv[1] || '.'),
+    `--safari-profile=${activeProfile.id}`,
+  ]);
 }
 
 function parseCSV(text) {
@@ -1713,10 +1751,7 @@ function parseCSV(text) {
     url: (cells[urlColumn] || '').trim(),
     username: (cells[usernameColumn] || '').trim(),
     password: cells[passwordColumn] || '',
-  })).filter((entry) => {
-    try { return ['http:', 'https:'].includes(new URL(entry.url).protocol) && !!entry.password; }
-    catch (_) { return false; }
-  });
+  })).filter((entry) => loginOrigin(entry.url) && entry.username && entry.password);
 }
 
 function readPasswordVault() {
@@ -1738,21 +1773,102 @@ function isVaultEncryptionAvailable() {
   return backend !== 'basic_text' && backend !== 'unknown';
 }
 
-function loginHost(url) {
+function profileSettingsForBackup() {
+  const portableSettings = { ...settings, startPageBackgroundImage: '', extraExtensions: [], pinnedExtensions: [] };
+  return portableSettings;
+}
+
+function validateProfileBackup(data) {
+  if (!data || data.version !== 1 || !data.settings || typeof data.settings !== 'object'
+      || Array.isArray(data.settings) || !Array.isArray(data.bookmarks)
+      || !Array.isArray(data.favorites) || !Array.isArray(data.history)
+      || !Array.isArray(data.passwords)) {
+    throw new Error('The decrypted file does not contain a valid Safari profile backup.');
+  }
+  if (data.bookmarks.length > 50000 || data.favorites.length > 10000
+      || data.history.length > 500 || data.passwords.length > 10000) {
+    throw new Error('The profile backup contains too many entries.');
+  }
+
+  const backupSettings = {};
+  for (const [key, value] of Object.entries(data.settings)) {
+    if (!Object.hasOwn(SETTINGS_DEFAULTS, key)
+        || ['extraExtensions', 'pinnedExtensions', 'startPageBackgroundImage'].includes(key)) continue;
+    if (key === 'memoryBudgetGB' && ['auto', 2, 4, 6, 8].includes(value)) {
+      backupSettings[key] = value;
+      continue;
+    }
+    const expected = SETTINGS_DEFAULTS[key];
+    if (Array.isArray(expected) && Array.isArray(value)) backupSettings[key] = value;
+    else if (!Array.isArray(expected) && typeof value === typeof expected) backupSettings[key] = value;
+  }
+  backupSettings.startPageBackgroundImage = '';
+  backupSettings.extraExtensions = [];
+  backupSettings.pinnedExtensions = [];
+
+  const safeURL = (value) => {
+    if (typeof value !== 'string' || value.length > 2048) return null;
+    try {
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const bookmarks = data.bookmarks.map((entry) => ({
+    title: typeof entry?.title === 'string' ? entry.title.slice(0, 512) : '',
+    url: safeURL(entry?.url),
+  })).filter((entry) => entry.url);
+  const favorites = data.favorites.map((entry) => ({
+    title: typeof entry?.title === 'string' ? entry.title.slice(0, 512) : '',
+    url: normalizeFavoriteURL(entry?.url),
+  })).filter((entry) => entry.url);
+  const importedHistory = data.history.map((entry) => ({
+    url: safeURL(entry?.url),
+    title: typeof entry?.title === 'string' ? entry.title.slice(0, 512) : '',
+    time: entry?.time,
+  })).filter((entry) => entry.url && Number.isFinite(entry.time)).slice(-500);
+  const passwords = data.passwords.map((entry) => ({
+    id: typeof entry?.id === 'string' && entry.id.length <= 128 ? entry.id : crypto.randomUUID(),
+    name: typeof entry?.name === 'string' ? entry.name.slice(0, 512) : '',
+    url: safeURL(entry?.url),
+    username: typeof entry?.username === 'string' ? entry.username.slice(0, 512) : '',
+    password: typeof entry?.password === 'string' ? entry.password.slice(0, 4096) : '',
+  })).filter((entry) => loginOrigin(entry.url) && entry.username && entry.password);
+
+  return { settings: backupSettings, bookmarks, favorites, history: importedHistory, passwords };
+}
+
+function writeImportedProfile(directory, backup) {
+  fs.mkdirSync(directory, { recursive: false, mode: 0o700 });
+  fs.writeFileSync(path.join(directory, 'settings.json'), JSON.stringify(backup.settings, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(directory, 'bookmarks.json'), JSON.stringify(backup.bookmarks, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(directory, 'favorites.json'), JSON.stringify(backup.favorites, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(directory, 'history.json'), JSON.stringify(backup.history), { mode: 0o600 });
+  fs.writeFileSync(
+    path.join(directory, 'passwords.enc'),
+    safeStorage.encryptString(JSON.stringify(backup.passwords)),
+    { mode: 0o600 },
+  );
+}
+
+function loginOrigin(url) {
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname))) return null;
-    return parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname))) return null;
+    parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    return parsed.origin;
   } catch (_) {
     return null;
   }
 }
 
 function passwordsForTab(tab) {
-  const host = loginHost(tab && tab.url);
-  if (!host) return [];
+  const origin = loginOrigin(tab && tab.url);
+  if (!origin) return [];
   try {
-    return readPasswordVault().filter((entry) => loginHost(entry.url) === host);
+    return readPasswordVault().filter((entry) => loginOrigin(entry.url) === origin);
   } catch (err) {
     console.warn('Could not read password vault:', err && err.message);
     return [];
@@ -1782,7 +1898,32 @@ function fillPassword(tab, id) {
   tab.view.webContents.executeJavaScript(script, true).catch(() => {});
 }
 
-function passwordMenuTemplate(w, tab) {
+function fillGeneratedPassword(w, tab, bounds) {
+  if (!tab?.view || tab.view.webContents.isDestroyed()) return;
+  const x = Number(bounds.passwordX);
+  const y = Number(bounds.passwordY);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const generated = JSON.stringify(generatePassword());
+  const script = `(() => {
+    const field = document.elementFromPoint(${Math.round(x)}, ${Math.round(y)});
+    if (!(field instanceof HTMLInputElement) || field.type !== 'password' || field.disabled) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(field, ${generated});
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`;
+  tab.view.webContents.executeJavaScript(script, true).then((filled) => {
+    if (!filled && !w.win.isDestroyed()) {
+      dialog.showMessageBox(w.win, {
+        type: 'info',
+        message: 'Focus a password field before generating a password.',
+      });
+    }
+  }).catch((error) => console.warn('Could not fill generated password:', error.message));
+}
+
+function passwordMenuTemplate(w, tab, { passwordField = false, bounds = {} } = {}) {
   const matches = passwordsForTab(tab);
   return [
     ...(matches.length
@@ -1792,6 +1933,11 @@ function passwordMenuTemplate(w, tab) {
       }))
       : [{ label: 'No saved passwords for this site', enabled: false }]),
     { type: 'separator' },
+    ...(passwordField ? [{
+      label: 'Generate and Fill Strong Password',
+      click: () => fillGeneratedPassword(w, tab, bounds),
+    }] : []),
+    ...(passwordField ? [{ type: 'separator' }] : []),
     { label: 'Manage Passwords...', click: () => openSettings(w) },
   ];
 }
@@ -1807,12 +1953,70 @@ function showPasswordsMenu(w, x, y) {
 }
 
 function showLoginPasswordMenu(w, tab, bounds = {}) {
-  if (!tab || activeTab(w) !== tab || !passwordsForTab(tab).length) return;
+  if (!tab || activeTab(w) !== tab || (!bounds.isPasswordField && !passwordsForTab(tab).length)) return;
   const [width, height] = w.win.getContentSize();
   const viewBounds = tab.view.getBounds();
   const x = Math.max(0, Math.min(viewBounds.x + (Number(bounds.x) || 0), width - 220));
   const y = Math.max(viewBounds.y, Math.min(viewBounds.y + (Number(bounds.y) || 0), height - 80));
-  Menu.buildFromTemplate(passwordMenuTemplate(w, tab)).popup({ window: w.win, x, y });
+  Menu.buildFromTemplate(passwordMenuTemplate(w, tab, {
+    passwordField: bounds.isPasswordField,
+    bounds,
+  })).popup({ window: w.win, x, y });
+}
+
+async function offerPasswordSave(w, tab, submitted) {
+  if (!settings.passwordSavePromptsEnabled || w.win.isDestroyed()
+      || activeTab(w) !== tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+  const parsedURL = new URL(submitted.url);
+  let currentURL;
+  try { currentURL = new URL(tab.url); } catch (_) { return; }
+  if (currentURL.origin !== parsedURL.origin) return;
+  const hostname = parsedURL.hostname.toLowerCase();
+  const isLocalHTTP = parsedURL.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+  if (parsedURL.protocol !== 'https:' && !isLocalHTTP) return;
+
+  let entries;
+  try {
+    entries = readPasswordVault();
+  } catch (error) {
+    console.warn('Could not offer to save a password:', error.message);
+    return;
+  }
+  const siteOrigin = loginOrigin(parsedURL.href);
+  const existing = entries.find((entry) => entry.username === submitted.username
+    && loginOrigin(entry.url) === siteOrigin);
+  const response = await dialog.showMessageBox(w.win, {
+    type: 'question',
+    title: existing ? 'Update saved password?' : 'Save password?',
+    message: `${existing ? 'Update' : 'Save'} the password for ${hostname}?`,
+    detail: `Username: ${submitted.username}`,
+    buttons: [existing ? 'Update Password' : 'Save Password', 'Not Now'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response.response !== 0 || !settings.passwordSavePromptsEnabled
+      || w.win.isDestroyed() || activeTab(w) !== tab || privateContext(w, tab)
+      || tab.view.webContents.isDestroyed()) return;
+  try {
+    if (new URL(tab.url).origin !== parsedURL.origin) return;
+  } catch (_) {
+    return;
+  }
+
+  if (existing) {
+    entries = entries.map((entry) => entry.id === existing.id
+      ? { ...entry, url: parsedURL.href, password: submitted.password }
+      : entry);
+  } else {
+    entries.push({
+      id: crypto.randomUUID(),
+      name: '',
+      url: parsedURL.href,
+      username: submitted.username,
+      password: submitted.password,
+    });
+  }
+  writePasswordVault(entries);
 }
 
 // ---------- state & menus ----------
@@ -2122,6 +2326,7 @@ function installWebsiteAsApp(w) {
 
   const appArgs = [];
   if (!app.isPackaged) appArgs.push(path.resolve(process.argv[1] || '.'));
+  appArgs.push(`--safari-profile=${activeProfile.id}`);
   appArgs.push(`--safari-app-url=${Buffer.from(tab.url).toString('base64url')}`);
   appArgs.push(`--safari-app-name=${Buffer.from(name).toString('base64url')}`);
   const args = appArgs.map((value) => `"${value.replace(/"/g, '\\"')}"`).join(' ');
@@ -2249,6 +2454,8 @@ ipcMain.handle('settings:get', (event) => {
   const { extraExtensions: _directories, ...publicSettings } = settings;
   return {
     ...publicSettings,
+    profile: { id: activeProfile.id, name: activeProfile.name },
+    profileError: profileRegistryError,
     appVersion: app.getVersion(),
     electronVersion: process.versions.electron,
     hardwareInfo: { memoryGB: Math.round(os.totalmem() / (1024 ** 3) * 10) / 10, cpuCores: os.cpus().length },
@@ -2256,6 +2463,212 @@ ipcMain.handle('settings:get', (event) => {
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
     secureStorageAvailable: isVaultEncryptionAvailable(),
   };
+});
+
+function saveProfileRegistry(profiles) {
+  if (profileRegistryError) throw new Error(profileRegistryError);
+  const updated = { version: 1, profiles };
+  ProfileStore.writeRegistry(profileRegistryPath, updated);
+  profileRegistry = updated;
+  activeProfile = profileRegistry.profiles.find((profile) => profile.id === activeProfile.id);
+}
+
+function profileById(id) {
+  return profileRegistry.profiles.find((profile) => profile.id === id);
+}
+
+function ensureUniqueProfileName(name, exceptId) {
+  const normalized = ProfileStore.normalizeProfileName(name);
+  if (profileRegistry.profiles.some((profile) => profile.id !== exceptId
+      && profile.name.toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
+    throw new Error('A profile with that name already exists.');
+  }
+  return normalized;
+}
+
+function relaunchInProfile(id) {
+  const args = process.argv.slice(1).filter((argument) => !argument.startsWith('--safari-profile='));
+  args.push(`--safari-profile=${id}`);
+  app.relaunch({ args });
+  setTimeout(() => app.quit(), 100);
+}
+
+ipcMain.handle('profiles:list', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (profileRegistryError) return { ok: false, error: profileRegistryError };
+  return {
+    ok: true,
+    current: { id: activeProfile.id, name: activeProfile.name },
+    profiles: profileRegistry.profiles.map(({ id, name }) => ({ id, name })),
+  };
+});
+
+ipcMain.handle('profiles:create', (event, name) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    if (profileRegistry.profiles.length >= 50) throw new Error('Safari supports up to 50 profiles.');
+    const profile = {
+      id: crypto.randomUUID(),
+      name: ensureUniqueProfileName(name),
+      createdAt: Date.now(),
+    };
+    saveProfileRegistry([...profileRegistry.profiles, profile]);
+    return { ok: true, profile: { id: profile.id, name: profile.name } };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('profiles:rename', (event, id, name) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    const existing = profileById(id);
+    if (!existing) throw new Error('That profile no longer exists.');
+    const renamed = { ...existing, name: ensureUniqueProfileName(name, id) };
+    saveProfileRegistry(profileRegistry.profiles.map((profile) => profile.id === id ? renamed : profile));
+    return { ok: true, profile: { id: renamed.id, name: renamed.name } };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('profiles:delete', async (event, id) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    const profile = profileById(id);
+    if (!profile || id === ProfileStore.DEFAULT_PROFILE_ID || id === activeProfile.id) {
+      throw new Error('The active and default profiles cannot be deleted.');
+    }
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const response = await dialog.showMessageBox(owner, {
+      type: 'warning',
+      title: 'Delete browser profile',
+      message: `Permanently delete "${profile.name}" and all data stored in it?`,
+      detail: 'This cannot be undone. Export an encrypted backup first if you may need this profile.',
+      buttons: ['Delete profile', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response.response !== 0) return { ok: false, canceled: true };
+
+    const directory = ProfileStore.profileDirectory(defaultUserDataPath, id);
+    const quarantine = path.join(path.dirname(directory), `.deleting-${id}-${crypto.randomUUID()}`);
+    let movedDirectory = false;
+    try { fs.renameSync(directory, quarantine); movedDirectory = true; } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    try {
+      saveProfileRegistry(profileRegistry.profiles.filter((item) => item.id !== id));
+    } catch (error) {
+      if (movedDirectory) {
+        try { fs.renameSync(quarantine, directory); } catch (restoreError) {
+          console.error('Could not restore a profile after registry update failed:', restoreError.message);
+        }
+      }
+      throw error;
+    }
+    if (movedDirectory) {
+      try { fs.rmSync(quarantine, { recursive: true, force: true }); } catch (error) {
+        console.warn('Deleted profile data could not be fully removed:', error.message);
+        return { ok: true, warning: 'The profile was removed from Safari, but some files could not be deleted.' };
+      }
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('profiles:switch', (event, id) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!profileById(id)) return { ok: false, error: 'That profile no longer exists.' };
+  if (id === activeProfile.id) return { ok: true, unchanged: true };
+  relaunchInProfile(id);
+  return { ok: true };
+});
+
+ipcMain.handle('profiles:export', async (event, passphrase) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!isVaultEncryptionAvailable()) {
+    return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain or keyring before exporting passwords.' };
+  }
+  try {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const selection = await dialog.showSaveDialog(owner, {
+      title: 'Export encrypted profile backup',
+      defaultPath: `${activeProfile.id}.safariprofile`,
+      filters: [{ name: 'Safari profile backup', extensions: ['safariprofile'] }],
+    });
+    if (selection.canceled || !selection.filePath) return { ok: false, canceled: true };
+    const data = {
+      version: 1,
+      settings: profileSettingsForBackup(),
+      bookmarks,
+      favorites,
+      history,
+      passwords: readPasswordVault(),
+    };
+    const encrypted = await ProfileStore.encryptBackup(data, passphrase);
+    fs.writeFileSync(selection.filePath, encrypted, { mode: 0o600 });
+    return { ok: true };
+  } catch (error) {
+    console.error('Could not export profile backup:', error.message);
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('profiles:import', async (event, name, passphrase) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (profileRegistryError) return { ok: false, error: profileRegistryError };
+  if (!isVaultEncryptionAvailable()) {
+    return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain or keyring before importing passwords.' };
+  }
+  let stagingDirectory = '';
+  let importedDirectory = '';
+  try {
+    if (profileRegistry.profiles.length >= 50) throw new Error('Safari supports up to 50 profiles.');
+    const profileName = ensureUniqueProfileName(name);
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const selection = await dialog.showOpenDialog(owner, {
+      title: 'Import encrypted profile backup',
+      properties: ['openFile'],
+      filters: [{ name: 'Safari profile backup', extensions: ['safariprofile'] }],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return { ok: false, canceled: true };
+    const backupPath = selection.filePaths[0];
+    if (fs.statSync(backupPath).size > ProfileStore.MAX_BACKUP_FILE_SIZE) {
+      throw new Error('The selected profile backup is too large.');
+    }
+    const serialized = fs.readFileSync(backupPath, 'utf8');
+    const backup = validateProfileBackup(await ProfileStore.decryptBackup(serialized, passphrase));
+    const id = crypto.randomUUID();
+    const profile = { id, name: profileName, createdAt: Date.now() };
+    const directory = ProfileStore.profileDirectory(defaultUserDataPath, id);
+    const profilesDirectory = path.dirname(directory);
+    fs.mkdirSync(profilesDirectory, { recursive: true });
+    stagingDirectory = path.join(profilesDirectory, `.import-${id}`);
+    fs.mkdirSync(stagingDirectory, { recursive: false, mode: 0o700 });
+    writeImportedProfile(stagingDirectory, backup);
+    fs.renameSync(stagingDirectory, directory);
+    stagingDirectory = '';
+    importedDirectory = directory;
+    saveProfileRegistry([...profileRegistry.profiles, profile]);
+    importedDirectory = '';
+    return { ok: true, profile: { id, name: profileName } };
+  } catch (error) {
+    if (stagingDirectory) {
+      try { fs.rmSync(stagingDirectory, { recursive: true, force: true }); } catch (cleanupError) {
+        console.warn('Could not remove incomplete profile import:', cleanupError.message);
+      }
+    }
+    if (importedDirectory) {
+      try { fs.rmSync(importedDirectory, { recursive: true, force: true }); } catch (cleanupError) {
+        console.warn('Could not remove unregistered imported profile:', cleanupError.message);
+      }
+    }
+    console.error('Could not import profile backup:', error.message);
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.handle('settings:pick-start-image', async (event) => {
@@ -2532,7 +2945,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -2801,16 +3214,25 @@ ipcMain.handle('passwords:add', (event, entry = {}) => {
   const username = String(entry.username || '').trim().slice(0, 512);
   const password = String(entry.password || '').slice(0, 4096);
   if (!url || !username || !password) return { ok: false, error: 'Website, username, and password are required.' };
+  let canonicalURL;
   try {
-    if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error();
+    canonicalURL = new URL(url);
+    if (!loginOrigin(canonicalURL.href) || canonicalURL.username || canonicalURL.password) throw new Error();
   } catch (_) {
-    return { ok: false, error: 'Enter a valid website URL.' };
+    return { ok: false, error: 'Enter a secure HTTPS website URL (or localhost for development).' };
   }
   try {
     const entries = readPasswordVault();
-    entries.push({ id: crypto.randomUUID(), name: '', url, username, password });
+    const origin = loginOrigin(canonicalURL.href);
+    const existing = entries.find((saved) => saved.username === username && loginOrigin(saved.url) === origin);
+    if (existing) {
+      existing.url = canonicalURL.href;
+      existing.password = password;
+    } else {
+      entries.push({ id: crypto.randomUUID(), name: '', url: canonicalURL.href, username, password });
+    }
     writePasswordVault(entries);
-    return { ok: true };
+    return { ok: true, updated: !!existing };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -2846,6 +3268,44 @@ ipcMain.on('login-field-focus', (event, bounds) => {
       showLoginPasswordMenu(w, tab, bounds);
       return;
     }
+  }
+});
+
+ipcMain.on('login-form-submit', (event, submitted = {}) => {
+  if (pendingPasswordPrompts.has(event.sender) || typeof submitted.url !== 'string'
+      || typeof submitted.username !== 'string' || typeof submitted.password !== 'string'
+      || submitted.username.length > 512 || submitted.password.length > 4096
+      || !submitted.username.trim() || !submitted.password) return;
+  let submittedURL;
+  try {
+    submittedURL = new URL(submitted.url);
+  } catch (_) {
+    return;
+  }
+  if (!['https:', 'http:'].includes(submittedURL.protocol)
+      || (submittedURL.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(submittedURL.hostname.toLowerCase()))) return;
+
+  for (const w of windows) {
+    const tab = w.tabs.find((item) => item.view?.webContents === event.sender);
+    if (!tab || activeTab(w) !== tab || privateContext(w, tab) || !settings.passwordSavePromptsEnabled) continue;
+    let activeURL;
+    try { activeURL = new URL(tab.url); } catch (_) { return; }
+    if (activeURL.origin !== submittedURL.origin) return;
+    const credentials = {
+      url: submittedURL.href,
+      username: submitted.username.trim(),
+      password: submitted.password,
+    };
+    pendingPasswordPrompts.add(event.sender);
+    setTimeout(() => {
+      offerPasswordSave(w, tab, credentials).catch((error) => {
+        console.error('Could not save submitted website password:', error.message);
+        if (!w.win.isDestroyed()) dialog.showErrorBox('Password not saved', 'Safari could not save this password.');
+      }).finally(() => {
+        pendingPasswordPrompts.delete(event.sender);
+      });
+    }, 700);
+    return;
   }
 });
 
@@ -3019,6 +3479,7 @@ function createStartupWindow() {
 }
 
 app.whenReady().then(() => {
+  if (profileRegistryError) dialog.showErrorBox('Browser profiles unavailable', profileRegistryError);
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.safari.chromium');
     setDefaultWebProtocols();
