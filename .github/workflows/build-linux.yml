@@ -1,4 +1,4 @@
-name: Build Safari Linux Packages
+name: Build Wumbu Linux Packages
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
-          name: Safari-Linux-Packages
+          name: Wumbu-Linux-Packages
           path: |
             SafariChromium/SafariChromium/dist/*.AppImage
             SafariChromium/SafariChromium/dist/*.deb

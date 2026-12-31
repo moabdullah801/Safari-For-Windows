@@ -131,7 +131,7 @@
     try {
       const result = await window.browser.extensions.openStore();
       if (!result.ok) setStatus(result.error || 'Could not open the Chrome Web Store.', true);
-      else setStatus('The Chrome Web Store opened in a Safari tab. Use Load unpacked to add extracted extension files.');
+      else setStatus('The Chrome Web Store opened in a Wumbu tab. Use Load unpacked to add extracted extension files.');
     } catch (error) {
       console.error('Could not open the Chrome Web Store:', error);
       setStatus('Could not open the Chrome Web Store.', true);

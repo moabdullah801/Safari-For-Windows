@@ -1,4 +1,4 @@
-name: Build Safari Windows Packages
+name: Build Wumbu Windows Packages
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
         run: npm run build:icon
         working-directory: SafariChromium/SafariChromium
 
-      - name: Build installer and portable Safari
+      - name: Build installer and portable Wumbu
         run: npm run build -- --publish never
         working-directory: SafariChromium/SafariChromium
         env:
@@ -46,7 +46,7 @@ jobs:
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Safari-Windows-Packages
+          name: Wumbu-Windows-Packages
           path: |
             SafariChromium/SafariChromium/dist/*.exe
             SafariChromium/SafariChromium/dist/SHA256SUMS.txt

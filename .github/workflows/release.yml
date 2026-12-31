@@ -1,4 +1,4 @@
-name: Release Safari
+name: Release Wumbu
 
 on:
   push:
@@ -82,7 +82,7 @@ jobs:
       - name: Upload Windows release files
         uses: actions/upload-artifact@v4
         with:
-          name: safari-windows-${{ github.ref_name }}
+          name: wumbu-windows-${{ github.ref_name }}
           path: |
             SafariChromium/SafariChromium/dist/*.exe
             SafariChromium/SafariChromium/dist/*.blockmap
@@ -129,7 +129,7 @@ jobs:
       - name: Upload Linux release files
         uses: actions/upload-artifact@v4
         with:
-          name: safari-linux-${{ github.ref_name }}
+          name: wumbu-linux-${{ github.ref_name }}
           path: |
             SafariChromium/SafariChromium/dist/*.AppImage
             SafariChromium/SafariChromium/dist/*.deb
@@ -146,19 +146,19 @@ jobs:
       - name: Download Windows release files
         uses: actions/download-artifact@v4
         with:
-          name: safari-windows-${{ github.ref_name }}
+          name: wumbu-windows-${{ github.ref_name }}
           path: release-assets/windows
 
       - name: Download Linux release files
         uses: actions/download-artifact@v4
         with:
-          name: safari-linux-${{ github.ref_name }}
+          name: wumbu-linux-${{ github.ref_name }}
           path: release-assets/linux
 
       - name: Publish separate Linux and Windows assets
         uses: softprops/action-gh-release@v2
         with:
-          name: Safari ${{ github.ref_name }}
+          name: Wumbu ${{ github.ref_name }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |

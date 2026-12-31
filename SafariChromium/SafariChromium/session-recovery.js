@@ -12,8 +12,8 @@ function normalizeTab(tab) {
       || tab.url.length === 0 || tab.url.length > MAX_URL_LENGTH) {
     throw new Error('The saved browser session contains an invalid tab.');
   }
-  if (tab.url === 'safari://newtab') {
-    return { url: tab.url, title: typeof tab.title === 'string' ? tab.title.slice(0, MAX_TITLE_LENGTH) : '' };
+  if (tab.url === 'wumbu://newtab' || tab.url === 'safari://newtab') {
+    return { url: 'wumbu://newtab', title: typeof tab.title === 'string' ? tab.title.slice(0, MAX_TITLE_LENGTH) : '' };
   }
   let url;
   try {

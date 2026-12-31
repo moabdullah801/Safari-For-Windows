@@ -85,7 +85,7 @@
     if (!startupTabs.length) {
       const empty = document.createElement('p');
       empty.className = 'history-empty';
-      empty.textContent = 'No startup tabs. Safari will open the start page.';
+      empty.textContent = 'No startup tabs. Wumbu will open the start page.';
       list.append(empty);
       return;
     }
@@ -177,7 +177,7 @@
       }
     } catch (error) {
       console.error('Could not load browsing history:', error);
-      setStatus(historyStatus, 'Could not load browsing history. Restart Safari and try again.', true);
+      setStatus(historyStatus, 'Could not load browsing history. Restart Wumbu and try again.', true);
     }
   }
 
@@ -250,7 +250,7 @@
     if (activeSettingsTab !== 'performance') return;
     const sample = await window.browser.settings.samplePerformance();
     if (!sample.ok) return;
-    $('#performance-readout').textContent = `Safari is using about ${sample.memoryMB} MB RAM and ${sample.cpuPercent}% CPU. Target: ${sample.targetGB} GB. `
+    $('#performance-readout').textContent = `Wumbu is using about ${sample.memoryMB} MB RAM and ${sample.cpuPercent}% CPU. Target: ${sample.targetGB} GB. `
       + `Device: ${sample.memoryGB} GB RAM, ${sample.cpuCores} logical CPUs.`;
   }
 
@@ -381,24 +381,24 @@
       setStatus($('#profile-status'), 'Save your settings changes before switching profiles.', true);
       return;
     }
-    if (!window.confirm(`Switch to "${profile.name}"? Safari will restart.`)) return;
+    if (!window.confirm(`Switch to "${profile.name}"? Wumbu will restart.`)) return;
     const result = await window.browser.profiles.switch(profile.id);
     if (!result.ok) setStatus($('#profile-status'), result.error || 'Could not switch profiles.', true);
   }
 
   window.browser.settings.get().then((settings) => {
     if (!settings) {
-      setStatus(settingsStatus, 'Could not load settings from Safari.', true);
+      setStatus(settingsStatus, 'Could not load settings from Wumbu.', true);
       return;
     }
     if (settings.theme === 'light' || settings.theme === 'dark') document.documentElement.dataset.theme = settings.theme;
-    $('#app-version').textContent = `Safari ${settings.appVersion} · Electron ${settings.electronVersion}`;
+    $('#app-version').textContent = `Wumbu ${settings.appVersion} · Electron ${settings.electronVersion}`;
     $('#update-status').textContent = settings.updateStatus;
     $('#hardware-info').textContent = `Detected ${settings.hardwareInfo.memoryGB} GB RAM and ${settings.hardwareInfo.cpuCores} logical CPUs.`;
     setControls(settings);
     $('#default-status').textContent = settings.defaultBrowser
-      ? 'Safari has registered HTTP handling. Windows may require confirmation in Default apps.'
-      : 'Choose Safari in Windows Default apps to open web links here.';
+      ? 'Wumbu has registered HTTP handling. Windows may require confirmation in Default apps.'
+      : 'Choose Wumbu in Windows Default apps to open web links here.';
     if (!settings.secureStorageAvailable) {
       $('#vault-note').textContent = 'Password storage is unavailable until an OS-backed keychain or keyring is configured.';
       $('#import-passwords').disabled = true;
@@ -411,7 +411,7 @@
     renderPasswords();
   }).catch((error) => {
     console.error('Could not load settings:', error);
-    setStatus(settingsStatus, 'Could not load settings from Safari. Restart Safari and try again.', true);
+    setStatus(settingsStatus, 'Could not load settings from Wumbu. Restart Wumbu and try again.', true);
   });
 
   for (const button of document.querySelectorAll('[data-settings-tab]')) {
@@ -431,11 +431,11 @@
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
     const messages = [];
-    if (result.restartRequired) messages.push('Restart Safari to apply restart-required settings.');
+    if (result.restartRequired) messages.push('Restart Wumbu to apply restart-required settings.');
     if (result.extensionRequestModeChanged) {
-      messages.push('Extension request-blocking mode disables Safari request-level privacy filters in regular windows.');
+      messages.push('Extension request-blocking mode disables Wumbu request-level privacy filters in regular windows.');
     }
-    if (result.startupTabsChanged) messages.push('Startup tabs will open the next time Safari starts.');
+    if (result.startupTabsChanged) messages.push('Startup tabs will open the next time Wumbu starts.');
     if (messages.length) setStatus(settingsStatus, `Settings saved. ${messages.join(' ')}`);
     if (activeSettingsTab === 'performance') updatePerformanceReadout();
   });
@@ -557,7 +557,7 @@
     form.reset();
     await renderProfiles();
     setStatus($('#profile-status'), `Imported "${result.profile.name}" as a new profile.`);
-    if (window.confirm(`Switch to "${result.profile.name}" now? Safari will restart.`)) {
+    if (window.confirm(`Switch to "${result.profile.name}" now? Wumbu will restart.`)) {
       const switched = await window.browser.profiles.switch(result.profile.id);
       if (!switched.ok) setStatus($('#profile-status'), switched.error || 'Could not switch profiles.', true);
     }

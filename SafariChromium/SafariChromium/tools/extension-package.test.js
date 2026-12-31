@@ -77,7 +77,7 @@ function crxFile(version, zip) {
 }
 
 async function withTemporaryDirectory(callback) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'safari-crx-test-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wumbu-crx-test-'));
   try {
     await callback(directory);
   } finally {

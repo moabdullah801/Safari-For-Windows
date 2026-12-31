@@ -88,7 +88,7 @@
     $('shield').title = state.blockerOn
       ? `Content blocker on. Trackers blocked: ${state.trackersBlocked}. Click to turn off.`
       : state.extensionWebRequestCompatibilityMode
-        ? 'Safari request filters are off to allow extension blockers.'
+        ? 'Wumbu request filters are off to allow extension blockers.'
         : 'Content blocker is off. Click to turn on.';
     $('shield-count').textContent = state.trackersBlocked;
     $('bookmark').classList.toggle('bookmarked', state.isBookmarked);

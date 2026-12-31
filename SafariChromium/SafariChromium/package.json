@@ -1,11 +1,11 @@
 {
-  "name": "safari-chromium",
-  "productName": "Safari",
-  "version": "1.0.4",
-  "description": "Safari-style privacy browser built on Chromium (Electron)",
+  "name": "wumbu-browser",
+  "productName": "Wumbu",
+  "version": "1.0.5",
+  "description": "Wumbu privacy browser built on Chromium (Electron)",
   "main": "main.js",
   "author": "",
-  "homepage": "https://github.com/moabdullah801/Safari-For-Windows",
+  "homepage": "https://github.com/moabdullah801/Wumbu",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -20,11 +20,11 @@
   },
   "build": {
     "appId": "com.safari.chromium",
-    "productName": "Safari",
+    "productName": "Wumbu",
     "publish": {
       "provider": "github",
       "owner": "moabdullah801",
-      "repo": "Safari-For-Windows"
+      "repo": "Wumbu"
     },
     "protocols": [
       {
@@ -43,17 +43,17 @@
     "fileAssociations": [
       {
         "ext": "html",
-        "name": "Safari HTML document",
-        "description": "HTML document opened in Safari",
+        "name": "Wumbu HTML document",
+        "description": "HTML document opened in Wumbu",
         "role": "Viewer",
-        "icon": "assets/safari.ico"
+        "icon": "assets/wumbu.ico"
       },
       {
         "ext": "htm",
-        "name": "Safari HTML document",
-        "description": "HTML document opened in Safari",
+        "name": "Wumbu HTML document",
+        "description": "HTML document opened in Wumbu",
         "role": "Viewer",
-        "icon": "assets/safari.ico"
+        "icon": "assets/wumbu.ico"
       }
     ],
     "files": [
@@ -72,19 +72,19 @@
       "maintainer": "moabdullah801"
     },
     "win": {
-      "icon": "assets/safari.ico",
+      "icon": "assets/wumbu.ico",
       "target": [
         "nsis",
         "portable"
       ]
     },
     "nsis": {
-      "artifactName": "Safari-Setup-${version}.${ext}",
+      "artifactName": "Wumbu-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Safari"
+      "shortcutName": "Wumbu"
     }
   },
   "dependencies": {

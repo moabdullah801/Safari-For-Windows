@@ -189,7 +189,7 @@
     renderPinnedExtensions(result.extensions);
   }).catch((requestError) => {
     console.error('Could not load pinned extensions:', requestError);
-    pinnedExtensionStatus.textContent = 'Could not load pinned extensions. Restart Safari and try again.';
+    pinnedExtensionStatus.textContent = 'Could not load pinned extensions. Restart Wumbu and try again.';
     pinnedExtensionStatus.hidden = false;
   });
 
@@ -237,6 +237,6 @@
     renderFavorites(result.favorites);
   }).catch((requestError) => {
     console.error('Could not load favorites:', requestError);
-    showFavoritesError('Could not load Favorites. Restart Safari and try again.');
+    showFavoritesError('Could not load Favorites. Restart Wumbu and try again.');
   });
 })();

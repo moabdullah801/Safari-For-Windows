@@ -25,7 +25,7 @@ test('preserves a default profile registry and rejects path-like profile IDs', (
 });
 
 test('writes and reads a validated profile registry atomically', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'safari-profile-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wumbu-profile-test-'));
   try {
     const file = path.join(root, 'profiles.json');
     const registry = readRegistry(file);
@@ -41,6 +41,9 @@ test('encrypts profile backups and rejects wrong passphrases or unsupported form
   const payload = { settings: { theme: 'dark' }, passwords: [{ username: 'alice' }] };
   const encrypted = await encryptBackup(payload, 'correct horse battery');
   assert.deepEqual(await decryptBackup(encrypted, 'correct horse battery'), payload);
+  const legacyBackup = JSON.parse(encrypted);
+  legacyBackup.format = 'safari-profile-backup';
+  assert.deepEqual(await decryptBackup(JSON.stringify(legacyBackup), 'correct horse battery'), payload);
   await assert.rejects(decryptBackup(encrypted, 'incorrect horse battery'), /Could not decrypt/);
   const tampered = JSON.parse(encrypted);
   tampered.ciphertext = `${tampered.ciphertext[0] === 'A' ? 'B' : 'A'}${tampered.ciphertext.slice(1)}`;

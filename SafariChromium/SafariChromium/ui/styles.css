@@ -1,4 +1,4 @@
-/* Safari-style chrome. Total height must match CHROME_HEIGHT in main.js (92px). */
+/* Wumbu browser chrome. Total height must match CHROME_HEIGHT in main.js (92px). */
 
 :root {
   --bar: #f6f6f6;

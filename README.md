@@ -1,18 +1,18 @@
-# 🍎 Safari for Windows
+# Wumbu
 
-**A Safari-inspired web browser for Windows, powered by Chromium and Electron.**
+**A privacy-focused browser for Windows and Linux, powered by Chromium and Electron.**
 
-Safari brings the look and feel of Apple's Safari browser to Windows computers, while using Chromium to provide modern web compatibility and browsing performance.
+Wumbu provides a modern browsing experience with its own branding and interface, while using Chromium for web compatibility and performance.
 
 ## ✨ Features
 
-- **Safari-inspired interface** – A Windows browser inspired by Apple's Safari design.
+- **Wumbu interface** – A custom browser interface with a Wumbu start page and themes.
 - **Chromium engine** – Uses Chromium through Electron to render websites.
 - **Built-in uBlock Origin** – uBlock Origin (uBO) is injected into the browser to provide ad and content blocking.
 - **Privacy-focused browsing** – Integrated content-blocking functionality.
 - **Local profiles and continuity** – Keep browser data separate by profile and move settings, bookmarks, history, favorites, and passwords with passphrase-encrypted backups.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
-- **Windows support** – Designed to run on Windows computers.
+- **Windows and Linux support** – Packaged for Windows and Linux.
 - **Portable version** – Run the browser using a standalone `.exe` without a traditional installation.
 
 ## 🛡️ Built-in uBlock Origin
@@ -42,11 +42,11 @@ Original project: https://github.com/gorhill/uBlock
 
 ## 💻 Installation
 
-### Portable Windows Version
+### Windows and Linux Packages
 
 1. Open the repository's **Releases** or **Actions** page.
-2. Download the portable Windows executable.
-3. Open the `.exe` file.
+2. Download the Windows installer or portable executable, or the Linux AppImage/`.deb` package.
+3. Run the package for your operating system.
 4. Start browsing!
 
 No separate Chrome installation is required.
@@ -64,7 +64,7 @@ To run the project locally:
 npm install
 ```
 
-5. Start Safari:
+5. Start Wumbu:
 
 ```bash
 npm start
@@ -91,18 +91,16 @@ This creates AppImage and Debian packages in `dist`. GitHub Actions has separate
 
 ## 📋 Project Information
 
-- **Name:** Safari
-- **Platform:** Windows
+- **Name:** Wumbu
+- **Platforms:** Windows and Linux
 - **Framework:** Electron
 - **Engine:** Chromium
-- **Version:** 1.0.0
+- **Version:** 1.0.5
 - **Packaging:** electron-builder
 
 ## ⚖️ Credits & Licensing
 
-This project is an independent Safari-inspired browser for Windows. It is not an official Apple product and is not affiliated with or endorsed by Apple.
-
-Safari is an Apple trademark.
+Wumbu is an independently developed browser built with Electron and Chromium. Third-party components retain their own licenses and attributions.
 
 uBlock Origin is an independent open-source project by Raymond Hill (gorhill). It retains its own licensing and attribution requirements.
 
@@ -110,4 +108,4 @@ Electron and Chromium are open-source projects maintained by their respective co
 
 ---
 
-**Made for Windows. Inspired by Safari. Powered by Chromium. Protected with uBlock Origin.** 🍎
+**Made for Windows and Linux. Powered by Chromium. Protected with uBlock Origin.**

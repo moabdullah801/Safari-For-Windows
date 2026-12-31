@@ -1,4 +1,4 @@
-// Safari (Chromium) - main process.
+// Wumbu - main process.
 // Each window hosts its own Chromium tabs (WebContentsView), tab groups and
 // a privacy layer (tracker blocking, Do Not Track / GPC headers).
 const { app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell } = require('electron');
@@ -17,6 +17,9 @@ const { generatePassword } = require('./password-utils');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 
+if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
+}
 const defaultUserDataPath = app.getPath('userData');
 const profileRegistryPath = path.join(defaultUserDataPath, 'profiles.json');
 let profileRegistryError = '';
@@ -68,7 +71,7 @@ const supportsAcrylicMaterial = process.platform === 'win32'
   && Number(os.release().split('.')[2]) >= 22621;
 const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
-const HOME_PAGE = 'safari://newtab';
+const HOME_PAGE = 'wumbu://newtab';
 const SEARCH_ENGINES = {
   google: 'https://www.google.com/search?q=',
   duckduckgo: 'https://duckduckgo.com/?q=',
@@ -140,7 +143,7 @@ const configuredSessions = new WeakSet();
 const appInitiatedExtensionTabRemovals = new WeakSet();
 const pendingPasswordPrompts = new WeakSet();
 let chromeExtensions = null;
-let updateStatus = 'Updates are checked when Safari starts.';
+let updateStatus = 'Updates are checked when Wumbu starts.';
 let updateCheckPromise = null;
 let updatePromptOpen = false;
 
@@ -515,7 +518,7 @@ function configureSession(ses) {
           || regularWindows.find((candidate) => !candidate.win.isDestroyed() && candidate.win.isFocused())
           || regularWindows[0];
         if (!owner) {
-          throw new Error('No regular Safari window is available for this extension tab.');
+          throw new Error('No regular Wumbu window is available for this extension tab.');
         }
         const tab = createTab(owner, details.url || HOME_PAGE, details.active !== false);
         return [tab.view.webContents, owner.win];
@@ -565,7 +568,7 @@ function configureSession(ses) {
   }
 
   // Electron's session.webRequest handlers suppress extension chrome.webRequest listeners.
-  // Keep Safari's filters in private sessions, where extensions are unavailable, and let
+  // Keep Wumbu's filters in private sessions, where extensions are unavailable, and let
   // extension blockers own requests in the opt-in compatibility mode.
   if (ses !== session.defaultSession || !extensionWebRequestCompatibilityModeAtLaunch) {
     ses.webRequest.onBeforeRequest((details, callback) => {
@@ -751,7 +754,7 @@ async function finishDownload(download, state) {
     const options = {
       type: 'warning',
       title: 'Review flagged download',
-      message: `Safari flagged ${download.filename}.`,
+      message: `Wumbu flagged ${download.filename}.`,
       detail: `${reason}\n\nSHA-256: ${download.sha256 || 'unavailable'}\n\nKeep this file only if you trust its source.`,
       buttons: ['Keep anyway', 'Delete'],
       defaultId: 1,
@@ -799,7 +802,7 @@ async function handleDownload(ses, event, item, webContents) {
     isPrivate: owner.isPrivate,
   };
   downloads.set(id, download);
-  download.tempPath = path.join(app.getPath('temp'), `safari-${id}.quarantine`);
+  download.tempPath = path.join(app.getPath('temp'), `wumbu-${id}.quarantine`);
   item.setSavePath(download.tempPath);
   item.pause();
   publishDownloads();
@@ -898,7 +901,7 @@ function normalizeInput(input) {
   const text = (input || '').trim();
   if (!text) return HOME_PAGE;
   if (/^(https?|chrome-extension):\/\//i.test(text)) return text;
-  if (/^safari:\/\/newtab$/i.test(text)) return HOME_PAGE;
+  if (/^(?:safari|wumbu):\/\/newtab$/i.test(text)) return HOME_PAGE;
   if (/^[^\s/]+\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(text)) return `https://${text}`;
   if (/^localhost(:\d+)?(\/\S*)?$/i.test(text)) return `http://${text}`;
   return SEARCH_ENGINES[settings.searchEngine] + encodeURIComponent(text);
@@ -989,7 +992,7 @@ function createInstalledSiteWindow(url, name) {
     minWidth: 520,
     minHeight: 420,
     title: name,
-    icon: path.join(__dirname, 'assets', 'safari.ico'),
+    icon: path.join(__dirname, 'assets', 'wumbu.ico'),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -1016,7 +1019,7 @@ function createWindow({ isPrivate = false, url } = {}) {
     minWidth: 640,
     minHeight: 420,
     frame: false,
-    icon: path.join(__dirname, 'assets', 'safari.ico'),
+    icon: path.join(__dirname, 'assets', 'wumbu.ico'),
     backgroundColor: supportsAcrylicMaterial && settings.liquidGlass
       ? '#00000000'
       : (isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6'),
@@ -1481,7 +1484,7 @@ async function saveWebPage(w, tabId) {
   } catch (err) {
     console.warn('Could not open the webpage save dialog:', err && err.message);
     if (!w.win.isDestroyed()) {
-      await dialog.showMessageBox(w.win, { type: 'error', title: 'Save Webpage', message: 'Safari could not open the save dialog.' });
+      await dialog.showMessageBox(w.win, { type: 'error', title: 'Save Webpage', message: 'Wumbu could not open the save dialog.' });
     }
     return;
   }
@@ -1501,7 +1504,7 @@ async function saveWebPage(w, tabId) {
       await dialog.showMessageBox(w.win, {
         type: 'error',
         title: 'Save Webpage',
-        message: 'Safari could not save this webpage.',
+        message: 'Wumbu could not save this webpage.',
         detail: err && err.message,
       });
     }
@@ -1632,7 +1635,7 @@ function openSettings(w) {
     height: 760,
     minWidth: 620,
     minHeight: 560,
-    title: 'Safari Settings',
+    title: 'Wumbu Settings',
     parent: w && !w.win.isDestroyed() ? w.win : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1679,7 +1682,7 @@ function openExtensionManager(w) {
     height: 620,
     minWidth: 520,
     minHeight: 420,
-    title: 'Safari Extensions',
+    title: 'Wumbu Extensions',
     parent: w && !w.win.isDestroyed() ? w.win : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1719,7 +1722,7 @@ function openDownloads(w) {
     height: 640,
     minWidth: 480,
     minHeight: 420,
-    title: 'Downloads - Safari',
+    title: 'Downloads - Wumbu',
     parent: w && !w.win.isDestroyed() ? w.win : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1837,7 +1840,7 @@ function validateProfileBackup(data) {
       || Array.isArray(data.settings) || !Array.isArray(data.bookmarks)
       || !Array.isArray(data.favorites) || !Array.isArray(data.history)
       || !Array.isArray(data.passwords)) {
-    throw new Error('The decrypted file does not contain a valid Safari profile backup.');
+    throw new Error('The decrypted file does not contain a valid Wumbu profile backup.');
   }
   if (data.bookmarks.length > 50000 || data.favorites.length > 10000
       || data.history.length > 500 || data.passwords.length > 10000) {
@@ -2240,21 +2243,21 @@ function bookmarkItems(w) {
 }
 
 function privacyItems(w) {
-  const safariRequestFiltersEnabled = privateContext(w, activeTab(w))
+  const requestFiltersEnabled = privateContext(w, activeTab(w))
     || !extensionWebRequestCompatibilityModeAtLaunch;
   return [
-    ...(safariRequestFiltersEnabled ? [{
-      label: 'Safari Ad Blocker',
+    ...(requestFiltersEnabled ? [{
+      label: 'Wumbu Ad Blocker',
       type: 'checkbox',
       checked: settings.adBlockEnabled,
       click: () => toggleBlocker(w),
     }] : [{
-      label: 'Safari request filters are off for extension blockers',
+      label: 'Wumbu request filters are off for extension blockers',
       enabled: false,
     }]),
-    { label: `Trackers blocked: ${safariRequestFiltersEnabled ? trackersBlocked : 0}`, enabled: false },
+    { label: `Trackers blocked: ${requestFiltersEnabled ? trackersBlocked : 0}`, enabled: false },
     {
-      label: safariRequestFiltersEnabled
+      label: requestFiltersEnabled
         ? 'Do Not Track and Global Privacy Control: On'
         : 'Cookie filtering and DNT/GPC headers are off in extension blocker mode',
       enabled: false,
@@ -2350,7 +2353,7 @@ function toggleBlocker(w) {
   settings.adBlockEnabled = !previous;
   if (!saveSettings()) {
     settings.adBlockEnabled = previous;
-    dialog.showErrorBox('Settings not saved', 'Safari could not save the Ad Blocker setting.');
+    dialog.showErrorBox('Settings not saved', 'Wumbu could not save the Ad Blocker setting.');
     return;
   }
   if (!settings.adBlockEnabled) {
@@ -2388,12 +2391,12 @@ function installWebsiteAsApp(w) {
     target: process.execPath,
     args,
     cwd: path.dirname(process.execPath),
-    description: `Open ${name} in Safari`,
+    description: `Open ${name} in Wumbu`,
     icon: process.execPath,
     iconIndex: 0,
   });
   if (!created) {
-    dialog.showMessageBox(w.win, { type: 'error', message: 'Safari could not create the desktop shortcut.' });
+    dialog.showMessageBox(w.win, { type: 'error', message: 'Wumbu could not create the desktop shortcut.' });
     return;
   }
   dialog.showMessageBox(w.win, { type: 'info', message: `${name} was added to your desktop.` });
@@ -2560,7 +2563,7 @@ ipcMain.handle('profiles:list', (event) => {
 ipcMain.handle('profiles:create', (event, name) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   try {
-    if (profileRegistry.profiles.length >= 50) throw new Error('Safari supports up to 50 profiles.');
+    if (profileRegistry.profiles.length >= 50) throw new Error('Wumbu supports up to 50 profiles.');
     const profile = {
       id: crypto.randomUUID(),
       name: ensureUniqueProfileName(name),
@@ -2624,7 +2627,7 @@ ipcMain.handle('profiles:delete', async (event, id) => {
     if (movedDirectory) {
       try { fs.rmSync(quarantine, { recursive: true, force: true }); } catch (error) {
         console.warn('Deleted profile data could not be fully removed:', error.message);
-        return { ok: true, warning: 'The profile was removed from Safari, but some files could not be deleted.' };
+        return { ok: true, warning: 'The profile was removed from Wumbu, but some files could not be deleted.' };
       }
     }
     return { ok: true };
@@ -2650,8 +2653,8 @@ ipcMain.handle('profiles:export', async (event, passphrase) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
     const selection = await dialog.showSaveDialog(owner, {
       title: 'Export encrypted profile backup',
-      defaultPath: `${activeProfile.id}.safariprofile`,
-      filters: [{ name: 'Safari profile backup', extensions: ['safariprofile'] }],
+      defaultPath: `${activeProfile.id}.wumbuprofile`,
+      filters: [{ name: 'Wumbu profile backup', extensions: ['wumbuprofile'] }],
     });
     if (selection.canceled || !selection.filePath) return { ok: false, canceled: true };
     const data = {
@@ -2680,13 +2683,13 @@ ipcMain.handle('profiles:import', async (event, name, passphrase) => {
   let stagingDirectory = '';
   let importedDirectory = '';
   try {
-    if (profileRegistry.profiles.length >= 50) throw new Error('Safari supports up to 50 profiles.');
+    if (profileRegistry.profiles.length >= 50) throw new Error('Wumbu supports up to 50 profiles.');
     const profileName = ensureUniqueProfileName(name);
     const owner = BrowserWindow.fromWebContents(event.sender);
     const selection = await dialog.showOpenDialog(owner, {
       title: 'Import encrypted profile backup',
       properties: ['openFile'],
-      filters: [{ name: 'Safari profile backup', extensions: ['safariprofile'] }],
+      filters: [{ name: 'Wumbu profile backup', extensions: ['wumbuprofile', 'safariprofile'] }],
     });
     if (selection.canceled || !selection.filePaths[0]) return { ok: false, canceled: true };
     const backupPath = selection.filePaths[0];
@@ -2890,7 +2893,7 @@ ipcMain.handle('extensions:pin', async (event, extensionId, pinned) => {
 });
 
 function openExtensionDestination(w, extensionId, destination) {
-  if (!w || w.win.isDestroyed()) return { ok: false, error: 'No Safari window is available.' };
+  if (!w || w.win.isDestroyed()) return { ok: false, error: 'No Wumbu window is available.' };
   const extension = extensionSnapshots().find((item) => item.id === extensionId);
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
   const url = destination === 'popup' ? extension.popupUrl : extension.websiteUrl;
@@ -2921,7 +2924,7 @@ ipcMain.handle('startpage:open-pinned-extension', async (event, extensionId) => 
   await extensionLoadPromises.get(session.defaultSession);
   if (!settings.pinnedExtensions.includes(extensionId)) return { ok: false, error: 'That extension is not pinned.' };
   const owner = [...windows].find((browserWindow) => browserWindow.tabs.some((tab) => tab.view?.webContents === event.sender));
-  if (!owner) return { ok: false, error: 'No Safari window is available.' };
+  if (!owner) return { ok: false, error: 'No Wumbu window is available.' };
   const extension = extensionSnapshots().find((item) => item.id === extensionId);
   if (!extension) return { ok: false, error: 'Extension is no longer loaded.' };
   return openExtensionDestination(owner, extensionId, extension.popupUrl ? 'popup' : 'website');
@@ -3227,7 +3230,7 @@ ipcMain.handle('extensions:open-store', (event) => {
   if (!isExtensionManagerSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   return openExtensionStore(extensionWindowOwner)
     ? { ok: true }
-    : { ok: false, error: 'No Safari window is available.' };
+    : { ok: false, error: 'No Wumbu window is available.' };
 });
 
 ipcMain.handle('passwords:list', (event) => {
@@ -3354,7 +3357,7 @@ ipcMain.on('login-form-submit', (event, submitted = {}) => {
     setTimeout(() => {
       offerPasswordSave(w, tab, credentials).catch((error) => {
         console.error('Could not save submitted website password:', error.message);
-        if (!w.win.isDestroyed()) dialog.showErrorBox('Password not saved', 'Safari could not save this password.');
+        if (!w.win.isDestroyed()) dialog.showErrorBox('Password not saved', 'Wumbu could not save this password.');
       }).finally(() => {
         pendingPasswordPrompts.delete(event.sender);
       });
@@ -3427,8 +3430,8 @@ async function offerUpdate(info) {
   const owner = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
   const options = {
     type: 'info',
-    title: 'Safari update available',
-    message: `Safari ${info.version} is available.`,
+    title: 'Wumbu update available',
+    message: `Wumbu ${info.version} is available.`,
     detail: 'Would you like to download and install this update now?',
     buttons: ['Update', 'Do not update'],
     defaultId: 0,
@@ -3459,15 +3462,15 @@ async function offerUpdate(info) {
 
 async function offerRestart(info) {
   if (settings.suppressUpdateNotices) {
-    sendUpdateStatus(`Version ${info.version} is ready and will install when Safari next closes.`);
+    sendUpdateStatus(`Version ${info.version} is ready and will install when Wumbu next closes.`);
     return;
   }
   const owner = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
   const options = {
     type: 'info',
     title: 'Update ready',
-    message: `Safari ${info.version} has finished downloading.`,
-    detail: 'Restart Safari now to finish installing the update, or continue browsing and install when you next quit.',
+    message: `Wumbu ${info.version} has finished downloading.`,
+    detail: 'Restart Wumbu now to finish installing the update, or continue browsing and install when you next quit.',
     buttons: ['Restart now', 'Later'],
     defaultId: 0,
     cancelId: 1,
@@ -3476,7 +3479,7 @@ async function offerRestart(info) {
     ? await dialog.showMessageBox(owner, options)
     : await dialog.showMessageBox(options);
   if (result.response === 0) autoUpdater.quitAndInstall();
-  else sendUpdateStatus(`Version ${info.version} will install when Safari next closes.`);
+  else sendUpdateStatus(`Version ${info.version} will install when Wumbu next closes.`);
 }
 
 function checkForUpdates() {
@@ -3507,7 +3510,7 @@ function setupAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('checking-for-update', () => sendUpdateStatus('Checking for updates...'));
   autoUpdater.on('update-available', (info) => { offerUpdate(info); });
-  autoUpdater.on('update-not-available', (info) => sendUpdateStatus(`Safari ${info.version} is up to date.`));
+  autoUpdater.on('update-not-available', (info) => sendUpdateStatus(`Wumbu ${info.version} is up to date.`));
   autoUpdater.on('download-progress', (progress) => sendUpdateStatus(`Downloading update: ${Math.floor(progress.percent)}%`));
   autoUpdater.on('update-downloaded', (info) => { offerRestart(info).catch((err) => sendUpdateStatus(err.message)); });
   autoUpdater.on('error', (err) => {
@@ -3561,8 +3564,8 @@ async function offerSessionRecovery() {
   const result = await dialog.showMessageBox({
     type: 'question',
     title: 'Restore your tabs?',
-    message: 'Safari has tabs from your previous session.',
-    detail: 'Restore them if Safari closed unexpectedly or you closed it by accident.',
+    message: 'Wumbu has tabs from your previous session.',
+    detail: 'Restore them if Wumbu closed unexpectedly or you closed it by accident.',
     buttons: ['Restore Tabs', 'Start Fresh'],
     defaultId: 0,
     cancelId: 1,

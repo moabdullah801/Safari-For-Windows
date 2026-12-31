@@ -12,13 +12,13 @@ const {
 } = require('../session-recovery');
 
 test('writes and reads a validated session with active tab', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'safari-session-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wumbu-session-'));
   const filePath = path.join(directory, 'session.json');
   const session = {
     version: 1,
     savedAt: 123,
     activeIndex: 1,
-    tabs: [{ url: 'https://github.com/', title: '' }, { url: 'safari://newtab', title: 'New Tab' }],
+    tabs: [{ url: 'https://github.com/', title: '' }, { url: 'wumbu://newtab', title: 'New Tab' }],
   };
   try {
     writeSession(filePath, session);
@@ -28,6 +28,15 @@ test('writes and reads a validated session with active tab', () => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('migrates saved Safari start-page tabs to the Wumbu URL', () => {
+  const session = validateSession({
+    version: 1,
+    activeIndex: 0,
+    tabs: [{ url: 'safari://newtab', title: 'New Tab' }],
+  });
+  assert.equal(session.tabs[0].url, 'wumbu://newtab');
 });
 
 test('rejects unsupported, credential-bearing, and oversized sessions', () => {

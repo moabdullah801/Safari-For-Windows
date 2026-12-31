@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Safari Settings</title>
+  <title>Wumbu Settings</title>
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
   <header class="settings-header">
-    <img src="../assets/safari-night.svg" alt="">
-    <div><p class="eyebrow">Safari for Windows</p><h1>Settings</h1></div>
+    <img src="../assets/wumbu-mark.svg" alt="">
+    <div><p class="eyebrow">Wumbu</p><h1>Settings</h1></div>
   </header>
 
   <nav class="settings-tabs" role="tablist" aria-label="Settings categories">
@@ -115,19 +115,19 @@
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Privacy</h2>
       <label class="toggle-row"><span><strong>JavaScript</strong><small>Disable scripts in every tab</small></span><input type="checkbox" data-setting="javascriptEnabled"></label>
-      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block advertising, tracking, and malware domains using Safari's built-in host list</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
+      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block advertising, tracking, and malware domains using Wumbu's built-in host list</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
       <label class="toggle-row"><span><strong>Allow cookies</strong><small>Some sites require cookies to sign in or remember preferences</small></span><input type="checkbox" data-setting="cookiesEnabled"></label>
       <label class="toggle-row"><span><strong>Send Do Not Track and Global Privacy Control</strong><small>Ask websites not to track this browser</small></span><input type="checkbox" data-setting="sendPrivacyHeaders"></label>
       <div class="data-actions">
         <button id="clear-cookies" class="secondary-button" type="button">Clear cookies</button>
       </div>
-      <p class="section-note">Clearing cookies signs you out of websites. Tracker blocking is controlled by Safari's built-in host list.</p>
+      <p class="section-note">Clearing cookies signs you out of websites. Tracker blocking is controlled by Wumbu's built-in host list.</p>
     </section>
 
     <section class="settings-section" data-settings-panel="profiles" hidden>
       <h2>Browser profiles</h2>
       <p id="profile-current" class="section-note"></p>
-      <p class="section-note">Profiles keep settings, bookmarks, history, passwords, and website data separate. The Personal profile keeps your existing browser data. Switching profiles restarts Safari.</p>
+      <p class="section-note">Profiles keep settings, bookmarks, history, passwords, and website data separate. The Personal profile keeps your existing browser data. Switching profiles restarts Wumbu.</p>
       <div id="profile-list" class="profile-list"></div>
       <form id="profile-create-form" class="profile-create-form">
         <input id="profile-create-name" type="text" maxlength="40" placeholder="New profile name" aria-label="New profile name" required>
@@ -135,7 +135,7 @@
       </form>
 
       <h2 class="profile-backup-heading">Encrypted profile backup</h2>
-      <p class="section-note">Backups include settings, bookmarks, favorites, history, and saved passwords. Cookies, active sessions, cache, extensions, and local wallpaper files are not included. Keep the passphrase safe; Safari cannot recover it.</p>
+      <p class="section-note">Backups include settings, bookmarks, favorites, history, and saved passwords. Cookies, active sessions, cache, extensions, and local wallpaper files are not included. Keep the passphrase safe; Wumbu cannot recover it.</p>
       <form id="profile-export-form" class="profile-backup-form">
         <input id="profile-export-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Backup passphrase (12+ characters)" aria-label="Backup passphrase" required>
         <input id="profile-export-confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Confirm passphrase" aria-label="Confirm backup passphrase" required>
@@ -151,7 +151,7 @@
 
     <section class="settings-section startup-section" data-settings-panel="startup" hidden>
       <h2>Startup tabs</h2>
-      <p class="section-note">These tabs open when Safari starts. Leave the list empty to open the start page. Changes take effect the next time Safari starts.</p>
+      <p class="section-note">These tabs open when Wumbu starts. Leave the list empty to open the start page. Changes take effect the next time Wumbu starts.</p>
       <form id="startup-tab-form" class="startup-tab-form">
         <input id="startup-tab-input" type="text" maxlength="2048" placeholder="example.com" autocomplete="url" aria-label="Website address for startup tab" required disabled>
         <button class="secondary-button" type="submit" disabled>Add tab</button>
@@ -172,15 +172,15 @@
     <section class="settings-section" data-settings-panel="general">
       <h2>Software Updates</h2>
       <div class="update-row">
-        <div><strong id="app-version">Safari</strong><p id="update-status" class="section-note">Checking for updates when Safari starts.</p></div>
+        <div><strong id="app-version">Wumbu</strong><p id="update-status" class="section-note">Checking for updates when Wumbu starts.</p></div>
         <button id="check-updates" class="secondary-button" type="button">Check now</button>
       </div>
-      <label class="toggle-row"><span><strong>Don't show update notices</strong><small>Safari will still check for updates each time it opens</small></span><input type="checkbox" data-setting="suppressUpdateNotices"></label>
+      <label class="toggle-row"><span><strong>Don't show update notices</strong><small>Wumbu will still check for updates each time it opens</small></span><input type="checkbox" data-setting="suppressUpdateNotices"></label>
     </section>
 
     <section class="settings-section" data-settings-panel="advanced">
       <h2>Privacy &amp; Performance</h2>
-      <label class="toggle-row"><span><strong>Extension request-blocking compatibility</strong><small>Restart required. Allows Manifest V2 blockers using <code>chrome.webRequest</code>. Safari's host blocker, cookie filtering, and DNT/GPC headers are disabled in regular windows. Manifest V3 declarativeNetRequest is not supported.</small></span><input type="checkbox" data-setting="extensionWebRequestCompatibilityMode"></label>
+      <label class="toggle-row"><span><strong>Extension request-blocking compatibility</strong><small>Restart required. Allows Manifest V2 blockers using <code>chrome.webRequest</code>. Wumbu's host blocker, cookie filtering, and DNT/GPC headers are disabled in regular windows. Manifest V3 declarativeNetRequest is not supported.</small></span><input type="checkbox" data-setting="extensionWebRequestCompatibilityMode"></label>
       <label class="toggle-row"><span><strong>WebAssembly</strong><small>Includes WebAssembly GC; restart required</small></span><input type="checkbox" data-setting="webAssemblyEnabled"></label>
       <label class="toggle-row"><span><strong>Hardware acceleration</strong><small>Recommended for video and cloud gaming; restart required</small></span><input type="checkbox" data-setting="hardwareAcceleration"></label>
     </section>
@@ -199,7 +199,7 @@
       </label>
       <div class="data-actions"><button id="recommend-performance" class="secondary-button" type="button">Use recommended settings</button></div>
       <p id="performance-readout" class="section-note" role="status" aria-live="polite">Sampling browser resource use...</p>
-      <p class="section-note">Targets are best-effort. When over the RAM target, Safari may hibernate background tabs; they reload when reopened, so unsaved page state can be lost. Electron cannot impose a hard CPU limit on active websites.</p>
+      <p class="section-note">Targets are best-effort. When over the RAM target, Wumbu may hibernate background tabs; they reload when reopened, so unsaved page state can be lost. Electron cannot impose a hard CPU limit on active websites.</p>
     </section>
 
     <section class="settings-section" data-settings-panel="advanced">

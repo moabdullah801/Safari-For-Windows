@@ -5,12 +5,17 @@ const zlib = require('zlib');
 const size = 256;
 const pixels = Buffer.alloc(size * size * 4);
 
-function insideTriangle(x, y, a, b, c) {
-  const cross = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  const first = cross(a, b, { x, y });
-  const second = cross(b, c, { x, y });
-  const third = cross(c, a, { x, y });
-  return (first >= 0 && second >= 0 && third >= 0) || (first <= 0 && second <= 0 && third <= 0);
+function insidePolygon(x, y, points) {
+  let inside = false;
+  for (let index = 0, previous = points.length - 1; index < points.length; previous = index++) {
+    const currentPoint = points[index];
+    const previousPoint = points[previous];
+    const crosses = (currentPoint.y > y) !== (previousPoint.y > y)
+      && x < ((previousPoint.x - currentPoint.x) * (y - currentPoint.y))
+        / (previousPoint.y - currentPoint.y) + currentPoint.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
 }
 
 function setPixel(x, y, color) {
@@ -21,28 +26,23 @@ function setPixel(x, y, color) {
   pixels[offset + 3] = 255;
 }
 
-const compass = [{ x: 160, y: 76 }, { x: 142, y: 150 }, { x: 84, y: 190 }];
-const coral = [{ x: 160, y: 76 }, { x: 106, y: 112 }, { x: 142, y: 150 }];
+const background = [
+  { x: 44, y: 64 }, { x: 78, y: 64 }, { x: 106, y: 146 }, { x: 132, y: 84 },
+  { x: 160, y: 84 }, { x: 188, y: 146 }, { x: 216, y: 64 }, { x: 250, y: 64 },
+  { x: 202, y: 196 }, { x: 172, y: 196 }, { x: 146, y: 128 }, { x: 120, y: 196 },
+  { x: 90, y: 196 },
+];
 
 for (let y = 0; y < size; y++) {
   for (let x = 0; x < size; x++) {
-    const dx = x - 128;
-    const dy = y - 128;
-    const distance = Math.hypot(dx, dy);
-    let color = null;
-
-    if (distance <= 119 && distance >= 112) color = [213, 224, 220];
-    else if (distance <= 112) color = [24, 39, 45];
-    if (distance <= 88 && distance >= 85) color = [91, 121, 124];
-
-    const cardinal = Math.abs(dx) < 3 || Math.abs(dy) < 3;
-    if (distance >= 94 && distance <= 104 && cardinal) color = [215, 229, 223];
-
-    if (insideTriangle(x, y, ...compass)) color = [63, 180, 177];
-    if (insideTriangle(x, y, ...coral)) color = [240, 120, 98];
-    if (distance <= 8) color = [239, 245, 239];
-    if (distance <= 5 && distance >= 3) color = [24, 39, 45];
-    if (color) setPixel(x, y, color);
+    const dx = Math.abs(x - 128) - 74;
+    const dy = Math.abs(y - 128) - 74;
+    const roundedSquareDistance = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+    if (roundedSquareDistance <= 36) {
+      const shade = Math.round(30 + (y / size) * 30);
+      setPixel(x, y, [shade, shade + 12, 72 + Math.round((y / size) * 20)]);
+      if (insidePolygon(x, y, background)) setPixel(x, y, [115, 224, 219]);
+    }
   }
 }
 
@@ -91,6 +91,6 @@ directory.writeUInt16LE(32, 12);
 directory.writeUInt32LE(png.length, 14);
 directory.writeUInt32LE(directory.length, 18);
 
-const output = path.join(__dirname, '..', 'assets', 'safari.ico');
+const output = path.join(__dirname, '..', 'assets', 'wumbu.ico');
 fs.writeFileSync(output, Buffer.concat([directory, png]));
 console.log(`Generated ${output}`);

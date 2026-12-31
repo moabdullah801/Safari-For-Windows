@@ -6,7 +6,8 @@ const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
 const DEFAULT_PROFILE_ID = 'default';
 const PROFILE_ID_PATTERN = /^(default|[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})$/i;
-const PROFILE_BACKUP_FORMAT = 'safari-profile-backup';
+const PROFILE_BACKUP_FORMAT = 'wumbu-profile-backup';
+const LEGACY_PROFILE_BACKUP_FORMAT = 'safari-profile-backup';
 const PROFILE_BACKUP_VERSION = 1;
 const MAX_BACKUP_SIZE = 32 * 1024 * 1024;
 const MAX_BACKUP_FILE_SIZE = Math.ceil(MAX_BACKUP_SIZE * 4 / 3) + 4096;
@@ -126,17 +127,18 @@ async function decryptBackup(serialized, passphrase) {
   try {
     envelope = JSON.parse(serialized);
   } catch (_) {
-    throw new Error('The selected file is not a valid Safari profile backup.');
+    throw new Error('The selected file is not a valid Wumbu profile backup.');
   }
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
-      || envelope.format !== PROFILE_BACKUP_FORMAT || envelope.version !== PROFILE_BACKUP_VERSION
+      || ![PROFILE_BACKUP_FORMAT, LEGACY_PROFILE_BACKUP_FORMAT].includes(envelope.format)
+      || envelope.version !== PROFILE_BACKUP_VERSION
       || envelope.kdf !== 'scrypt' || envelope.cipher !== 'aes-256-gcm'
       || !/^[\da-f]{32}$/i.test(envelope.salt || '')
       || !/^[\da-f]{24}$/i.test(envelope.iv || '')
       || !/^[\da-f]{32}$/i.test(envelope.authTag || '')
       || typeof envelope.ciphertext !== 'string'
       || envelope.ciphertext.length > MAX_BACKUP_SIZE * 2) {
-    throw new Error('The selected file is not a supported Safari profile backup.');
+    throw new Error('The selected file is not a supported Wumbu profile backup.');
   }
 
   try {
