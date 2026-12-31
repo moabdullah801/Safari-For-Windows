@@ -53,7 +53,7 @@ jobs:
         working-directory: SafariChromium/SafariChromium
         run: |
           $latest = Get-Content "dist/latest.yml" -Raw
-          $urlMatch = [regex]::Match($latest, '(?m)^\s+url:\s+(.+)$')
+          $urlMatch = [regex]::Match($latest, '(?m)^\s*-\s*url:\s+(.+)$')
           if (-not $urlMatch.Success) {
             throw "Could not find the Windows installer URL in dist/latest.yml"
           }
