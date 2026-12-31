@@ -1,12 +1,12 @@
 {
   "name": "wumbu-browser",
   "productName": "Wumbu",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Wumbu privacy browser built on Chromium (Electron)",
   "main": "main.js",
   "author": "",
   "homepage": "https://github.com/moabdullah801/Wumbu",
-  "license": "MIT",
+  "license": "LicenseRef-Wumbu-NonCommercial",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win",
@@ -66,6 +66,18 @@
       {
         "from": "../../26.3-wasm.html",
         "to": "26.3-wasm.html"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../EULA.txt",
+        "to": "EULA.txt"
+      },
+      {
+        "from": "../../THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
       }
     ],
     "linux": {
@@ -79,6 +91,7 @@
       ]
     },
     "nsis": {
+      "license": "../../EULA.txt",
       "artifactName": "Wumbu-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,

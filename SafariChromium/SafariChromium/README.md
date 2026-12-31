@@ -95,3 +95,17 @@ Manifest V2 extensions that use `chrome.webRequest` can be tried by enabling **E
 - Windows requires the user to select Wumbu from Default apps; an installer cannot silently override the user's browser choice.
 - Electron 45.8.2 is pinned in `package.json`.
 - Wumbu uses Chromium through Electron and is independently developed.
+
+## Licensing
+
+Future Wumbu versions use the custom source-available terms in the repository
+root `LICENSE`, allowing free noncommercial forks with attribution while
+reserving commercial distribution. This is not an OSI-approved open-source
+license. Versions previously distributed under MIT remain under their
+original MIT terms.
+
+The Windows installer displays `EULA.txt`; Linux packages include the EULA
+and `THIRD_PARTY_NOTICES.md` in application resources. Third-party components
+retain their own licenses. Review the repository-root `THIRD_PARTY_NOTICES.md`
+before redistribution; it also flags a packaged resource whose distribution
+rights still need verification.

@@ -8,26 +8,20 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 
 - **Wumbu interface** – A custom browser interface with a Wumbu start page and themes.
 - **Chromium engine** – Uses Chromium through Electron to render websites.
-- **Built-in uBlock Origin** – uBlock Origin (uBO) is injected into the browser to provide ad and content blocking.
+- **Built-in Wumbu Ad Blocker** – Toggle Wumbu's own host-level ad, tracker, and malware blocker in Settings.
 - **Privacy-focused browsing** – Integrated content-blocking functionality.
 - **Local profiles and continuity** – Keep browser data separate by profile and move settings, bookmarks, history, favorites, and passwords with passphrase-encrypted backups.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Windows and Linux support** – Packaged for Windows and Linux.
 - **Portable version** – Run the browser using a standalone `.exe` without a traditional installation.
 
-## 🛡️ Built-in uBlock Origin
+## 🛡️ Built-in Wumbu Ad Blocker
 
-This browser includes **uBlock Origin (uBO)** integration.
+Wumbu includes its own host-level ad, tracker, and malware blocker. It can be
+toggled in Settings. The uBlock Origin source tree in this repository is
+separately licensed and is excluded from packaged applications.
 
-uBlock Origin is a content blocker that helps block:
-- Advertisements
-- Trackers
-- Unwanted website content
-- Other filter-list-defined network requests
-
-The extension is integrated into the browser rather than requiring users to install it separately.
-
-Original project: https://github.com/gorhill/uBlock
+See the app README for the blocker's scope and limitations.
 
 ## ⚙️ Built With
 
@@ -37,7 +31,7 @@ Original project: https://github.com/gorhill/uBlock
 | Chromium | Browser rendering engine |
 | JavaScript | Application functionality |
 | HTML & CSS | Browser interface |
-| uBlock Origin | Ad and content blocking |
+| Wumbu Ad Blocker | Ad and content blocking |
 | electron-builder | Windows application packaging |
 
 ## 💻 Installation
@@ -95,17 +89,19 @@ This creates AppImage and Debian packages in `dist`. GitHub Actions has separate
 - **Platforms:** Windows and Linux
 - **Framework:** Electron
 - **Engine:** Chromium
-- **Version:** 1.0.5
+- **Version:** 1.0.6
 - **Packaging:** electron-builder
 
 ## ⚖️ Credits & Licensing
 
 Wumbu is an independently developed browser built with Electron and Chromium. Third-party components retain their own licenses and attributions.
 
-uBlock Origin is an independent open-source project by Raymond Hill (gorhill). It retains its own licensing and attribution requirements.
+Wumbu-authored material in future versions is covered by the custom source-available terms in [`LICENSE`](./LICENSE). Those terms allow free noncommercial forks with attribution, but do not permit commercial distribution without written permission. This is not an OSI-approved open-source license.
 
-Electron and Chromium are open-source projects maintained by their respective communities.
+Versions and copies previously distributed under MIT, including v1.0.5, remain under the MIT terms that accompanied them. The new terms do not retroactively revoke rights already granted.
+
+Electron, Chromium, npm dependencies, uBlock Origin source, and other third-party components retain their own licenses. See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) and the license files accompanying those components. The notice identifies one packaged WASM-related resource whose distribution rights still need verification.
 
 ---
 
-**Made for Windows and Linux. Powered by Chromium. Protected with uBlock Origin.**
+**Made for Windows and Linux. Powered by Chromium.**

@@ -1,0 +1,31 @@
+Wumbu End-User License Agreement
+Draft for legal review
+
+Copyright (c) 2026 moabdullah801
+
+This agreement applies to official Wumbu application builds first distributed
+with this agreement. Earlier versions distributed under the MIT License remain
+under that license.
+
+1. Permission to use
+
+You may install and run an unmodified official Wumbu build without charge.
+You may make and share copies or modified forks only as allowed by the Wumbu
+Source-Available License included with the build. In particular, copies and
+forks may not be sold or offered for paid access, and must retain required
+Wumbu attribution and identify modified forks as unofficial.
+
+2. Third-party components
+
+Wumbu includes or is distributed alongside third-party software. Those
+components are governed by their own licenses and notices, which are not
+replaced by this agreement. See THIRD_PARTY_NOTICES.md and the component
+license files included with the application.
+
+3. No warranty
+
+THE APPLICATION IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE EXTENT
+PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES,
+OR OTHER LIABILITY ARISING FROM THE APPLICATION OR ITS USE.

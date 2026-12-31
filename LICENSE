@@ -1,21 +1,69 @@
-MIT License
+Wumbu Source-Available License v1.0
+Draft for legal review
 
 Copyright (c) 2026 moabdullah801
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license applies only to original Wumbu material owned by the copyright
+holder ("Covered Material"). It does not apply to third-party components,
+files carrying separate license or copyright notices, or material listed as
+excluded in THIRD_PARTY_NOTICES.md. No ownership of those components is
+claimed here.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permission
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Subject to the conditions below, you may use, copy, modify, and redistribute
+Covered Material, including modified forks, solely for noncommercial purposes.
+You may download and run an unmodified official Wumbu release without charge.
+This permission allows end users and organizations to run unmodified official
+releases without a fee; it does not permit commercial distribution or paid
+access to those releases.
+
+"Noncommercial" means not primarily intended for or directed toward commercial
+advantage or monetary compensation. It does not authorize selling Covered
+Material, charging for access to a copy or fork, bundling a copy or fork in a
+paid product, or providing paid access to a copy or fork. The copyright holder
+retains all rights not expressly granted here, including commercial rights.
+
+2. Conditions for copies and forks
+
+When you copy, modify, or redistribute Covered Material, you must:
+
+- include this license and preserve applicable copyright and attribution
+  notices;
+- clearly identify modified versions as modified, unofficial forks;
+- credit Wumbu as the source, including a link to
+  https://github.com/moabdullah801/Wumbu; and
+- not present a fork as your original work or imply that it is an official
+  Wumbu release.
+
+A fork may use a distinct name only to distinguish it as an unofficial fork;
+the name and presentation must not conceal its Wumbu origin or imply Wumbu
+endorsement. This license grants no right to use Wumbu logos or other branding
+except as reasonably necessary for factual attribution.
+
+3. Restrictions and termination
+
+Commercial use or distribution of Covered Material, other than the end-user
+permission for unmodified official releases above, requires separate written
+permission from the copyright holder. Any rights granted by this license
+terminate if you fail to comply with its conditions, to the extent allowed by
+applicable law.
+
+4. Third-party material and prior releases
+
+Third-party components are governed by their own licenses, not this license.
+See THIRD_PARTY_NOTICES.md and the license files accompanying those
+components.
+
+This license applies only to versions and copies first distributed with this
+license. Earlier versions and copies already distributed under the MIT
+License remain governed by the MIT License that accompanied them; this license
+does not revoke or alter rights previously granted.
+
+5. Disclaimer
+
+COVERED MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE EXTENT
+PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES,
+OR OTHER LIABILITY ARISING FROM THE MATERIAL OR ITS USE.
