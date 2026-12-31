@@ -45,44 +45,6 @@ See the app README for the blocker's scope and limitations.
 
 No separate Chrome installation is required.
 
-## 🛠️ Development
-
-To run the project locally:
-
-1. Install Node.js.
-2. Clone this repository.
-3. Open the project folder.
-4. Install dependencies:
-
-```bash
-npm install
-```
-
-5. Start Wumbu:
-
-```bash
-npm start
-```
-
-## 📦 Building
-
-This project uses electron-builder.
-
-From `SafariChromium/SafariChromium`, build Windows packages with:
-
-```bash
-npm ci
-npm run build
-```
-
-The installer and portable executable will be placed in the `dist` folder. To build Linux packages:
-
-```bash
-npx electron-builder --linux AppImage deb --publish never
-```
-
-This creates AppImage and Debian packages in `dist`. GitHub Actions has separate Windows and Linux build workflows, which also run on pushes to `main`.
-
 ## 📋 Project Information
 
 - **Name:** Wumbu
