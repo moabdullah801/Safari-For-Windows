@@ -48,6 +48,27 @@ jobs:
           CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
+      - name: Verify Windows updater metadata
+        shell: pwsh
+        working-directory: SafariChromium/SafariChromium
+        run: |
+          $latest = Get-Content "dist/latest.yml" -Raw
+          $urlMatch = [regex]::Match($latest, '(?m)^\s+url:\s+(.+)$')
+          if (-not $urlMatch.Success) {
+            throw "Could not find the Windows installer URL in dist/latest.yml"
+          }
+          $installerName = $urlMatch.Groups[1].Value.Trim()
+          if ([IO.Path]::GetFileName($installerName) -ne $installerName) {
+            throw "Unexpected Windows installer URL: $installerName"
+          }
+          $installerPath = Join-Path "dist" $installerName
+          if (-not (Test-Path $installerPath)) {
+            throw "Update metadata points to missing installer: $installerName"
+          }
+          if (-not (Test-Path "$installerPath.blockmap")) {
+            throw "Missing blockmap for installer: $installerName"
+          }
+
       - name: Generate Windows SHA-256 checksums
         shell: pwsh
         working-directory: SafariChromium/SafariChromium
