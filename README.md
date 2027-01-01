@@ -12,12 +12,13 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 - **Privacy controls** – Built-in host-level ad/tracker blocking with recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
 - **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, and optional Chromium DevTools and page source commands.
 - **Opt-in AI Assistant** – Connect your own OpenAI or Anthropic API key, encrypted locally with OS-backed storage. Page text is only read after you choose to share it and is sent only with a message you explicitly submit.
+- **Experimental Widevine** – Opt in under Settings → Advanced to enable Castlabs ECS and the Google CDM component updater. Current ECS 46 alpha integration targets UAT/development; production VMP signing and streaming-service support are not guaranteed.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Profiles and continuity** – Separate local profiles and passphrase-encrypted profile backups.
 - **Appearance** – Themes, toolbar customization, and an optional Liquid Glass effect.
 - **Windows and Linux packages** – Windows installer/portable builds and Linux AppImage/`.deb` builds.
 
-Features that require third-party licensing or substantial additional work (such as Widevine, Tor, VPN routing, and full music-player controls) are not included in this feature list.
+Tor, VPN routing, and full music-player controls are not included.
 
 ## 🛡️ Built-in Wumbu Ad Blocker
 

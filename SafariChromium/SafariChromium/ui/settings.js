@@ -285,6 +285,7 @@
       control.checked = visibleToolbarButtons.has(control.dataset.toolbarButton);
     }
     updateThemeControlState();
+    $('#widevine-status').textContent = settings.widevineStatus || 'Widevine status is not available until Wumbu restarts.';
     startupTabs = Array.isArray(settings.startupTabs) ? settings.startupTabs.slice() : [];
     sitePermissions = settings.sitePermissions && typeof settings.sitePermissions === 'object'
       ? JSON.parse(JSON.stringify(settings.sitePermissions))
@@ -643,7 +644,15 @@
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
     const messages = [];
-    if (result.restartRequired) messages.push('Restart Wumbu to apply restart-required settings.');
+    if (result.widevineChanged) {
+      messages.push(updates.widevineEnabled
+        ? 'Restart Wumbu to apply restart-required settings and initialize Widevine; the first setup may download the CDM.'
+        : 'Restart Wumbu to apply restart-required settings and stop Widevine component checks.');
+      $('#widevine-status').textContent = updates.widevineEnabled
+        ? 'Restart Wumbu to initialize the Widevine component.'
+        : 'Widevine component checks will stop after restart.';
+    }
+    if (result.restartRequired && !result.widevineChanged) messages.push('Restart Wumbu to apply restart-required settings.');
     if (result.extensionRequestModeChanged) {
       messages.push('Extension request-blocking mode disables Wumbu request-level privacy filters in regular windows.');
     }

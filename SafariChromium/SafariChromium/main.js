@@ -1,7 +1,9 @@
 // Wumbu - main process.
 // Each window hosts its own Chromium tabs (WebContentsView), tab groups and
 // a privacy layer (tracker blocking, Do Not Track / GPC headers).
-const { app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell } = require('electron');
+const {
+  app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell, components,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -120,6 +122,7 @@ const SETTINGS_DEFAULTS = {
   sendPrivacyHeaders: true,
   developerToolsEnabled: true,
   aiAssistantEnabled: false,
+  widevineEnabled: false,
   suppressUpdateNotices: false,
   webAssemblyEnabled: true,
   hardwareAcceleration: true,
@@ -156,6 +159,7 @@ const appInitiatedExtensionTabRemovals = new WeakSet();
 const pendingPasswordPrompts = new WeakSet();
 let chromeExtensions = null;
 let updateStatus = 'Updates are checked when Wumbu starts.';
+let widevineStatus = 'Off. No Widevine component is downloaded or updated.';
 let updateCheckPromise = null;
 let updatePromptOpen = false;
 
@@ -219,6 +223,10 @@ if (typeof settings.sessionRestorePromptEnabled !== 'boolean') {
 if (typeof settings.aiAssistantEnabled !== 'boolean') {
   settings.aiAssistantEnabled = SETTINGS_DEFAULTS.aiAssistantEnabled;
 }
+if (typeof settings.widevineEnabled !== 'boolean') {
+  settings.widevineEnabled = SETTINGS_DEFAULTS.widevineEnabled;
+}
+if (settings.widevineEnabled) widevineStatus = 'Waiting for Widevine component initialization.';
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
@@ -2913,6 +2921,7 @@ ipcMain.handle('settings:get', (event) => {
     profileError: profileRegistryError,
     appVersion: app.getVersion(),
     electronVersion: process.versions.electron,
+    widevineStatus,
     hardwareInfo: { memoryGB: Math.round(os.totalmem() / (1024 ** 3) * 10) / 10, cpuCores: os.cpus().length },
     updateStatus,
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
@@ -3631,7 +3640,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -3682,11 +3691,13 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   return {
     ok: saved,
     saved,
+    widevineChanged: previous.widevineEnabled !== settings.widevineEnabled,
     startupTabsChanged,
     extensionRequestModeChanged,
     restartRequired: previous.webAssemblyEnabled !== settings.webAssemblyEnabled
       || previous.hardwareAcceleration !== settings.hardwareAcceleration
       || previous.cacheEnabled !== settings.cacheEnabled
+      || previous.widevineEnabled !== settings.widevineEnabled
       || extensionRequestModeChanged,
   };
 });
@@ -4196,6 +4207,25 @@ function restorePreviousSession(savedSession) {
   }
 }
 
+async function initializeWidevineIfEnabled() {
+  if (!settings.widevineEnabled) return;
+  try {
+    if (!components || typeof components.whenReady !== 'function' || !components.WIDEVINE_CDM_ID) {
+      throw new Error('The active Electron build does not expose the Castlabs components API.');
+    }
+    await components.whenReady([components.WIDEVINE_CDM_ID]);
+    widevineStatus = 'Widevine component initialized. Playback still depends on the site, platform, and license.';
+  } catch (error) {
+    const code = typeof error?.code === 'string' ? ` (${error.code})` : '';
+    widevineStatus = `Widevine could not be initialized${code}.`;
+    console.warn('Widevine component initialization failed:', error instanceof Error ? error.message : String(error));
+    dialog.showErrorBox(
+      'Widevine is unavailable',
+      `Wumbu will continue without DRM playback. Check your connection and Castlabs component availability, then restart Wumbu.\n\n${widevineStatus}`,
+    );
+  }
+}
+
 async function offerSessionRecovery() {
   let savedSession;
   try {
@@ -4227,6 +4257,7 @@ async function offerSessionRecovery() {
 
 app.whenReady().then(async () => {
   if (profileRegistryError) dialog.showErrorBox('Browser profiles unavailable', profileRegistryError);
+  await initializeWidevineIfEnabled();
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.safari.chromium');
     setDefaultWebProtocols();

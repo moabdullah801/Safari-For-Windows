@@ -15,10 +15,11 @@
     "build:icon": "node tools/generate-icon.js"
   },
   "devDependencies": {
-    "electron": "45.8.2",
+    "electron": "git+https://github.com/castlabs/electron-releases.git#v46.0.0-alpha.15+wvcus",
     "electron-builder": "^25.0.0"
   },
   "build": {
+    "electronDist": "node_modules/electron/dist",
     "appId": "com.safari.chromium",
     "productName": "Wumbu",
     "publish": {

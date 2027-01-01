@@ -254,6 +254,14 @@
       <label class="toggle-row"><span><strong>Hardware acceleration</strong><small>Recommended for video and cloud gaming; restart required</small></span><input type="checkbox" data-setting="hardwareAcceleration"></label>
     </section>
 
+    <section class="settings-section" data-settings-panel="advanced">
+      <h2>Widevine DRM (Experimental)</h2>
+      <p class="section-note">Uses Castlabs Electron for Content Security and downloads the Widevine CDM from Google's component updater only after you enable it. Restart Wumbu to initialize it; the first enabled launch may take longer. Turning this off stops future component checks but does not remove an installed CDM.</p>
+      <label class="toggle-row"><span><strong>Enable Widevine component updates</strong><small>Experimental ECS 46 alpha; compatibility with streaming services is not guaranteed</small></span><input type="checkbox" data-setting="widevineEnabled"></label>
+      <p id="widevine-status" class="section-note" role="status" aria-live="polite">Checking Widevine status...</p>
+      <p class="section-note">UAT/development VMP is not production authorization. Production VMP requires Castlabs EVS or your own valid VMP signing arrangement. VMP is not supported on Linux, and Widevine support does not guarantee any provider will issue a license.</p>
+    </section>
+
     <section class="settings-section" data-settings-panel="performance">
       <h2>Performance</h2>
       <p id="hardware-info" class="section-note">Checking device specifications...</p>

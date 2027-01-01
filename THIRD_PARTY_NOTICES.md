@@ -7,11 +7,19 @@ with each component when redistributing Wumbu.
 
 ## Electron and Chromium
 
-Wumbu is built with Electron 45.8.2, which includes Chromium and other
-third-party components. Electron is MIT-licensed; Chromium and bundled
-components have their own licenses and attributions. Retain and make available
-the upstream `LICENSE` and `LICENSES.chromium.html` files supplied with the
-Electron runtime.
+Wumbu uses the Castlabs Electron for Content Security (ECS) v46 alpha build,
+which is based on Electron and includes Chromium and other third-party
+components. Electron is MIT-licensed; Chromium and bundled components have
+their own licenses and attributions. Retain and make available the upstream
+`LICENSE` and `LICENSES.chromium.html` files supplied with the Electron
+runtime. ECS source and release terms are available at
+<https://github.com/castlabs/electron-releases>.
+
+The Widevine CDM is not bundled by Wumbu. When the user enables Widevine,
+Castlabs ECS retrieves and updates the CDM through Google's component updater.
+The CDM and any resulting playback remain subject to Google's terms, the
+streaming provider's license policy, platform limitations, and VMP signing
+requirements. Linux does not support VMP.
 
 ## Runtime npm dependencies
 
