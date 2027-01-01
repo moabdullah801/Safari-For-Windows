@@ -184,6 +184,8 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 .search svg { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
+.search-submit { display: grid; flex: none; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.search-submit:hover svg, .search-submit:focus-visible svg { stroke: var(--accent); }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; user-select: text; }
 .search input::placeholder { color: var(--muted); }
 .search-suggestions {

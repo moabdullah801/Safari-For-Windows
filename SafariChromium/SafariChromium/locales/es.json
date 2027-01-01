@@ -49,6 +49,7 @@
     "closeMedia": "Cerrar el reproductor",
     "previousTrack": "Pista anterior",
     "togglePlayback": "Reproducir o pausar",
-    "nextTrack": "Pista siguiente"
+    "nextTrack": "Pista siguiente",
+    "searchButton": "Buscar"
   }
 }

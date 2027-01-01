@@ -23,7 +23,9 @@
       <h1 id="welcome-title" data-i18n="whereTo">Where to?</h1>
       <div id="search-area" class="search-area">
         <form id="search-form" class="search" method="get">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+          <button class="search-submit" type="submit" data-i18n-title="searchButton" title="Search" aria-label="Search">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+          </button>
           <input id="search" name="q" type="search" placeholder="Search the web" data-i18n-placeholder="searchTheWeb" autofocus autocomplete="off" aria-label="Search the web" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false">
           <button id="lucky-search" class="lucky-search" type="button" data-i18n="imFeelingLucky">I'm Feeling Lucky</button>
           <span id="engine-label" class="engine-label">Google</span>

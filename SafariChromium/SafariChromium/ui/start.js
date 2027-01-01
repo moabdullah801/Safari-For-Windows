@@ -175,6 +175,17 @@
   let activeSuggestionIndex = -1;
   searchForm.action = action;
   searchInput.name = parameter;
+  searchForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const searchText = searchInput.value.trim();
+    if (!searchText) {
+      searchInput.focus();
+      return;
+    }
+    const destination = new URL(action);
+    destination.searchParams.set(parameter, searchText);
+    window.location.assign(destination.href);
+  });
   document.getElementById('engine-label').textContent = name;
   if (!['google', 'duckduckgo'].includes(activeEngine)) {
     luckyButton.disabled = true;

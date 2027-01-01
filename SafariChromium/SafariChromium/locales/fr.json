@@ -49,6 +49,7 @@
     "closeMedia": "Fermer le lecteur",
     "previousTrack": "Piste précédente",
     "togglePlayback": "Lire ou mettre en pause",
-    "nextTrack": "Piste suivante"
+    "nextTrack": "Piste suivante",
+    "searchButton": "Rechercher"
   }
 }
