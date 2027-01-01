@@ -60,6 +60,11 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .eyebrow { margin: 0 0 2px; color: var(--accent); font-size: 10px; font-weight: 700; text-transform: uppercase; }
 .header-actions { display: flex; gap: 6px; -webkit-app-region: no-drag; }
 #assistant-close { width: 30px; padding: 0; font-size: 20px; }
+.assistant-guide { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
+.assistant-guide summary { color: var(--ink); cursor: pointer; font-weight: 600; }
+.assistant-guide ol { padding-left: 18px; }
+.assistant-guide li + li { margin-top: 4px; }
+.assistant-guide p { margin: 7px 0 0; }
 .assistant-notice { margin: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
 .assistant-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #provider-status { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }

@@ -65,8 +65,10 @@
         updateControls();
         return;
       }
+      if (config.agentName) $('assistant-title').textContent = config.agentName;
+      $('assistant-guide').open = !config.configured;
       $('provider-status').textContent = config.configured
-        ? `${config.enabled ? 'Enabled' : 'Disabled'} · ${config.provider} · ${config.model}`
+        ? `${config.enabled ? 'Enabled' : 'Disabled'} · ${config.provider}`
         : 'No API key configured';
       updateControls();
       if (!config.enabled) showStatus('Enable AI Assistant in Settings to use chat.');

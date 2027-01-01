@@ -142,17 +142,25 @@
 
     <section class="settings-section" data-settings-panel="general">
       <h2>AI Assistant</h2>
-      <p class="section-note">Chat messages are sent to the provider you choose. Page contents are not shared unless you explicitly share a page in the assistant and include it with a message. API keys are encrypted with your operating-system keychain and excluded from profile backups and sync.</p>
+      <p class="section-note">Give your assistant a name and paste an OpenAI or Anthropic API key. Wumbu detects the provider from the key and selects a default model. Keys are encrypted with your operating-system keychain and excluded from profile backups and sync.</p>
       <label class="toggle-row"><span><strong>Enable AI Assistant</strong><small>Show the toolbar button and allow provider requests</small></span><input type="checkbox" data-setting="aiAssistantEnabled"></label>
+      <details class="ai-guide" open>
+        <summary>AI setup tutorial</summary>
+        <ol>
+          <li>Create an API key in your OpenAI or Anthropic account. API use may require billing with that provider.</li>
+          <li>Give your assistant a short name, then paste the key below. Keys starting with <code>sk-ant-</code> are recognized as Anthropic; supported <code>sk-</code> keys are recognized as OpenAI.</li>
+          <li>Select <strong>Save AI assistant</strong>, then turn on <strong>Enable AI Assistant</strong> and save Settings.</li>
+          <li>Open the AI button to chat. Page contents stay on your device unless you choose <strong>Share current page</strong> and include it in a message.</li>
+        </ol>
+        <p>Wumbu never displays or syncs your saved key. Provider requests go directly to the detected provider and may incur charges.</p>
+      </details>
       <form id="ai-config-form" class="ai-config-form">
-        <label for="ai-provider">Provider</label>
-        <select id="ai-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select>
-        <label for="ai-model">Model ID</label>
-        <input id="ai-model" type="text" maxlength="120" placeholder="Provider model ID" autocomplete="off" required>
+        <label for="ai-agent-name">Assistant name</label>
+        <input id="ai-agent-name" type="text" maxlength="40" placeholder="For example, Study Buddy" autocomplete="off" required>
         <label for="ai-api-key">API key</label>
-        <input id="ai-api-key" type="password" maxlength="500" placeholder="Enter key; blank keeps the saved key" autocomplete="new-password">
+        <input id="ai-api-key" type="password" maxlength="500" placeholder="Paste a key; blank keeps the saved key" autocomplete="new-password">
         <div class="data-actions">
-          <button class="secondary-button" type="submit">Save AI configuration</button>
+          <button class="secondary-button" type="submit">Save AI assistant</button>
           <button id="clear-ai-config" class="secondary-button" type="button" disabled>Remove saved API key</button>
         </div>
       </form>
@@ -170,7 +178,7 @@
 
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Per-site permission overrides</h2>
-      <p class="section-note">Set an explicit allow or block rule for a site origin. Unset rules use the global permission switches above. Simple HTTP/HTTPS origins only.</p>
+      <p class="section-note">Set explicit rules for a site origin. Unset permissions use the global switches above. You can also allow ads and trackers on a site if blocking breaks it. Simple HTTP/HTTPS origins only.</p>
       <form id="site-permission-form" class="site-permission-form">
         <input id="site-permission-origin" type="url" placeholder="https://example.com" aria-label="Website origin" required>
         <div class="site-permission-controls">
@@ -178,6 +186,7 @@
           <label>Location<select data-site-permission="geolocation"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
           <label>Camera<select data-site-permission="camera"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
           <label>Microphone<select data-site-permission="microphone"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
+          <label>Ads and trackers<select data-site-permission="adBlock"><option value="default">Use global</option><option value="allow">Allow on this site</option></select></label>
         </div>
         <button class="secondary-button" type="submit">Save site rules</button>
       </form>
@@ -198,7 +207,7 @@
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Privacy</h2>
       <label class="toggle-row"><span><strong>JavaScript</strong><small>Disable scripts in every tab</small></span><input type="checkbox" data-setting="javascriptEnabled"></label>
-      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block advertising, tracking, and malware domains using Wumbu's built-in host list</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
+      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block listed ad, tracking, and malware domains and unsolicited popups</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
       <label class="toggle-row"><span><strong>Allow cookies</strong><small>Some sites require cookies to sign in or remember preferences</small></span><input type="checkbox" data-setting="cookiesEnabled"></label>
       <label class="toggle-row"><span><strong>Send Do Not Track and Global Privacy Control</strong><small>Ask websites not to track this browser</small></span><input type="checkbox" data-setting="sendPrivacyHeaders"></label>
       <div class="data-actions">
@@ -209,7 +218,7 @@
 
     <section class="settings-section" data-settings-panel="site" hidden>
       <div class="history-heading">
-        <div><h2>Recently blocked trackers</h2><p class="section-note">Recent blocked hosts and the page that initiated each request. Addresses are kept in memory only and are not saved to history.</p></div>
+        <div><h2>Recently blocked requests</h2><p class="section-note">Recent blocked hosts and the page that initiated each request. Addresses are kept in memory only and are not saved to history.</p></div>
         <div class="data-actions">
           <button id="refresh-blocked-requests" class="secondary-button" type="button">Refresh</button>
           <button id="clear-blocked-requests" class="secondary-button" type="button">Clear list</button>

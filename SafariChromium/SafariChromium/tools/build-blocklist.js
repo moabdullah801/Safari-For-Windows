@@ -5,6 +5,7 @@
 // nothing is over-blocked. Run:  node tools/build-blocklist.js
 const fs = require('fs');
 const path = require('path');
+const { domainRuleMatchesHost, isHostExcepted } = require('../ad-blocker-utils');
 
 const base = path.join(__dirname, '..', 'extensions', 'ublock0', 'assets');
 const abpLists = [
@@ -58,13 +59,9 @@ for (const rel of hostsLists) {
 }
 
 const out = [...block].filter((h) => {
-  if (allow.has(h)) return false;
+  if (isHostExcepted(h, allow)) return false;
   if (/^[\d.]+$/.test(h)) return false; // bare IP addresses
-  const parts = h.split('.');
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (SAFE.has(parts.slice(i).join('.'))) return false;
-  }
-  return true;
+  return ![...SAFE].some((safeHost) => domainRuleMatchesHost(h, safeHost));
 }).sort();
 
 fs.writeFileSync(path.join(__dirname, '..', 'blocklist.txt'), out.join('\n') + '\n');

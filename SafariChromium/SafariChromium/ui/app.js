@@ -22,7 +22,7 @@
   let state = {
     tabs: [], groups: [], splitTabIds: [], activeId: null, url: '',
     canBack: false, canForward: false, loading: false,
-    isPrivate: false, maximized: false, fullscreen: false, trackersBlocked: 0, blockerOn: true,
+    isPrivate: false, maximized: false, fullscreen: false, requestsBlocked: 0, blockerOn: true,
     windowIsPrivate: false,
     extensionWebRequestCompatibilityMode: false,
     theme: 'system',
@@ -252,11 +252,11 @@
     $('shield').classList.toggle('off', !state.blockerOn);
     $('shield').disabled = !!state.extensionWebRequestCompatibilityMode;
     $('shield').title = state.blockerOn
-      ? `Content blocker on. Trackers blocked: ${state.trackersBlocked}. Click to turn off.`
+      ? `Content blocker on. Requests blocked: ${state.requestsBlocked}. Click to turn off.`
       : state.extensionWebRequestCompatibilityMode
         ? 'Wumbu request filters are off to allow extension blockers.'
         : 'Content blocker is off. Click to turn on.';
-    $('shield-count').textContent = state.trackersBlocked;
+    $('shield-count').textContent = state.requestsBlocked;
     $('bookmark').classList.toggle('bookmarked', state.isBookmarked);
     $('bookmark').title = state.isBookmarked ? 'Remove bookmark' : 'Bookmark this page';
 

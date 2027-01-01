@@ -15,6 +15,7 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 - **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip; press F11 or Escape to exit.
 - **Private tabs:** use the mask button beside New Tab to open an isolated private tab.
 - **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu.
+- **Reader Mode:** choose View > Reader Mode to extract visible article text locally into a clean, adjustable, printable reading window. No extracted text is sent anywhere.
 - **Profiles and continuity:** create separate local profiles for settings, bookmarks, history, passwords, and website data. Switch profiles by restarting Wumbu, or export/import an encrypted backup containing settings, bookmarks, favorites, history, and passwords. Backups exclude cookies, active sessions, cache, extensions, and external wallpaper files.
 - **Install websites:** choose "Install This Site as an App" from the top-right menu to add a Windows desktop shortcut that opens the site in its own browser window.
 - **Cookies and cache:** both are enabled by default. Cookie handling can be changed in Settings; disabling or re-enabling cache files takes effect after restart. Clear cookies or cached files separately from the Cookies & Cache section.
@@ -30,12 +31,14 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 - **Password vault:** add passwords manually or import a Chrome/Edge CSV export. Entries are encrypted with Electron safeStorage. Wumbu can ask to save or update credentials after a submitted sign-in form; autofill remains user-initiated. Generate a strong password from a focused password field's menu.
 - **Passkeys:** supported HTTPS sites can use Chromium WebAuthn with Windows Hello or a security key. Passkeys are created and managed by the site and Windows credential provider, not stored in the browser vault.
 - **Privacy:**
-  - Wumbu Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list. Rebuild it with `node tools/build-blocklist.js`.
+  - Wumbu Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list, blocks unsolicited popups, and records blocked requests without storing full URLs. Rebuild the host list with `node tools/build-blocklist.js`.
+  - Allow ads and trackers for a specific site in Settings → Privacy → Per-site permission overrides if a site breaks; this exception only affects requests initiated by that exact origin.
   - GitHub and Codespaces service domains are excluded from the host blocker so Codespaces workspaces and their connections can load.
   - Sends Do Not Track and Global Privacy Control headers.
   - Denies camera, microphone, location and notification prompts by default.
   - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.
   - Search behavior is configurable in Settings.
+- **AI Assistant:** in Settings, name your assistant and paste an OpenAI (`sk-...`) or Anthropic (`sk-ant-...`) key. Wumbu detects the provider, picks a default model, and includes a setup tutorial. The key is encrypted with OS-backed storage; page sharing remains a separate explicit opt-in.
 - **"..." menu** at the top right, with settings, tab groups, privacy settings, copy link, Save Page As and full screen.
 - **Keyboard shortcuts:** Ctrl+T new tab, Ctrl+W close tab, Ctrl+L focus address bar, Ctrl+N new window, Ctrl+Shift+N private window, Ctrl+R reload, Ctrl+S Save Page As, Ctrl+P print, Ctrl+Tab next tab.
 

@@ -127,8 +127,13 @@ button { font: inherit; cursor: pointer; }
 .profile-backup-heading { margin-top: 26px; }
 .ai-config-form { display: grid; grid-template-columns: minmax(100px, 150px) minmax(0, 1fr); align-items: center; gap: 9px 12px; margin-top: 14px; }
 .ai-config-form > label { color: var(--muted); font-size: 12px; }
-.ai-config-form > input, .ai-config-form > select { width: 100%; min-width: 0; }
+.ai-config-form > input { width: 100%; min-width: 0; }
 .ai-config-form .data-actions { grid-column: 1 / -1; flex-wrap: wrap; padding-top: 2px; }
+.ai-guide { margin-top: 14px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }
+.ai-guide summary { color: var(--ink); cursor: pointer; font-weight: 600; }
+.ai-guide ol { padding-left: 20px; }
+.ai-guide li + li { margin-top: 6px; }
+.ai-guide code { color: var(--ink); }
 .status { min-height: 18px; margin: 10px 0; color: var(--muted); font-size: 12px; }
 .error { color: var(--danger); }
 .password-list { border-top: 1px solid var(--line); }

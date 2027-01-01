@@ -34,6 +34,12 @@ const loginFieldSelector = [
   'input[name*="login" i]',
 ].join(',');
 
+document.addEventListener('click', (event) => {
+  if (!event.isTrusted || event.button !== 0) return;
+  const anchor = event.composedPath().find((node) => node instanceof HTMLAnchorElement && node.href);
+  ipcRenderer.send('browser:trusted-click', anchor ? anchor.href : '');
+}, true);
+
 document.addEventListener('focusin', (event) => {
   const field = event.target;
   if (!(field instanceof HTMLInputElement) || !field.matches(loginFieldSelector)) return;

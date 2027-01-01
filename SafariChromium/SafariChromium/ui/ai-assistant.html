@@ -9,12 +9,21 @@
 </head>
 <body>
   <header class="assistant-header">
-    <div><p class="eyebrow">Wumbu</p><h1>AI Assistant</h1></div>
+    <div><p class="eyebrow">Wumbu</p><h1 id="assistant-title">AI Assistant</h1></div>
     <div class="header-actions">
       <button id="assistant-settings" type="button" title="Open AI settings">Settings</button>
       <button id="assistant-close" type="button" aria-label="Close AI Assistant" title="Close">×</button>
     </div>
   </header>
+  <details id="assistant-guide" class="assistant-guide">
+    <summary>First time? Quick setup guide</summary>
+    <ol>
+      <li>In Settings, enter an assistant name and an OpenAI or Anthropic API key.</li>
+      <li>Save the assistant, enable AI Assistant, and save Settings.</li>
+      <li>Ask a question here. To use page context, choose Share current page and opt in before sending.</li>
+    </ol>
+    <p>Wumbu encrypts the key on this device. Your provider may charge for requests.</p>
+  </details>
   <p id="assistant-notice" class="assistant-notice">Your messages are sent to the configured AI provider. Wumbu does not send page contents unless you explicitly share them below.</p>
   <div class="assistant-toolbar">
     <span id="provider-status" role="status">Checking configuration…</span>

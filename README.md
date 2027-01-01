@@ -10,9 +10,9 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 - **Search** – Choose Google, DuckDuckGo, Bing, Brave Search, Yahoo Search, Ecosia, or Startpage. Start Page suggestions use local browsing history; “I'm Feeling Lucky” works with Google and DuckDuckGo.
 - **Start Page** – Custom backgrounds, pinned extension shortcuts, and editable Favorites.
 - **Accessibility** – Optional Simple Mode enlarges browser controls and Start Page text; it does not filter website content.
-- **Privacy controls** – Built-in host-level ad/tracker blocking with recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
-- **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, and optional Chromium DevTools and page source commands.
-- **Opt-in AI Assistant** – Connect your own OpenAI or Anthropic API key, encrypted locally with OS-backed storage. Page text is only read after you choose to share it and is sent only with a message you explicitly submit.
+- **Privacy controls** – Built-in ad/tracker host blocking, unsolicited popup blocking, per-site ad-block exceptions, recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
+- **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, optional Chromium DevTools and page source commands, and a text-only Reader Mode with adjustable type size and printing.
+- **Opt-in AI Assistant** – Name your assistant and paste an OpenAI or Anthropic API key; Wumbu detects the provider, chooses a default model, and includes an in-app setup tutorial. The key is encrypted locally with OS-backed storage. Page text is only read after you choose to share it and is sent only with a message you explicitly submit.
 - **Experimental Widevine** – Opt in under Settings → Advanced to enable Castlabs ECS and the Google CDM component updater. Current ECS 46 alpha integration targets UAT/development; production VMP signing and streaming-service support are not guaranteed.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Profiles and continuity** – Separate local profiles and passphrase-encrypted profile backups.

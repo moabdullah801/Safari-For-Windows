@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reader Mode</title>
+  <link rel="stylesheet" href="reader.css">
+</head>
+<body>
+  <header class="reader-toolbar">
+    <div><strong>Reader Mode</strong><span id="reader-source"></span></div>
+    <div class="reader-actions">
+      <button id="font-smaller" type="button" aria-label="Decrease text size" title="Decrease text size">A−</button>
+      <button id="font-larger" type="button" aria-label="Increase text size" title="Increase text size">A+</button>
+      <button id="reader-print" type="button">Print</button>
+    </div>
+  </header>
+  <main class="reader-page">
+    <h1 id="reader-title"></h1>
+    <article id="reader-article"></article>
+  </main>
+  <script src="reader.js"></script>
+</body>
+</html>

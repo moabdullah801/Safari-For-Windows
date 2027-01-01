@@ -20,6 +20,9 @@ const { generatePassword } = require('./password-utils');
 const { createSafeStorageAdapter } = require('./secure-storage');
 const { stripWumbuUserAgent } = require('./user-agent');
 const { requestAssistantResponse } = require('./ai-provider-client');
+const { DEFAULT_MODELS, normalizeAgentName, providerForApiKey } = require('./ai-config-utils');
+const { normalizeReaderArticle } = require('./reader-content');
+const { isMatchingLinkClick, shouldBlockPopup } = require('./ad-blocker-utils');
 const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
@@ -185,7 +188,9 @@ const windows = new Set();
 const settingsWindows = new Set();
 const extensionWindows = new Set();
 const aiAssistantWindows = new Map();
+const readerWindows = new Map();
 const aiAssistantShareContexts = new Map();
+const trustedClickTargets = new WeakMap();
 const configuredSessions = new WeakSet();
 const appInitiatedExtensionTabRemovals = new WeakSet();
 const pendingPasswordPrompts = new WeakSet();
@@ -448,19 +453,21 @@ function normalizeSitePermissions(value) {
     for (const key of ['notifications', 'geolocation', 'camera', 'microphone']) {
       if (rules[key] === 'allow' || rules[key] === 'block') normalizedRules[key] = rules[key];
     }
+    if (rules.adBlock === 'allow') normalizedRules.adBlock = 'allow';
     if (Object.keys(normalizedRules).length) permissions[origin] = normalizedRules;
   }
   return permissions;
 }
 
 function validSitePermissions(value) {
-  const allowedKeys = new Set(['notifications', 'geolocation', 'camera', 'microphone']);
+  const allowedKeys = new Set(['notifications', 'geolocation', 'camera', 'microphone', 'adBlock']);
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 100) return false;
   return Object.entries(value).every(([origin, rules]) => (
     normalizePermissionOrigin(origin) === origin
     && rules && typeof rules === 'object' && !Array.isArray(rules)
     && Object.entries(rules).every(([key, permission]) => (
-      allowedKeys.has(key) && (permission === 'allow' || permission === 'block')
+      allowedKeys.has(key)
+      && (key === 'adBlock' ? permission === 'allow' : permission === 'allow' || permission === 'block')
     ))
   ));
 }
@@ -631,10 +638,17 @@ function isTracker(details) {
   try { host = new URL(details.url).hostname; } catch (_) { return false; }
   if (!hostListed(host)) return false;
   const initiator = details.referrer || details.initiatorOrigin;
+  if (initiator) {
+    try {
+      const initiatorOrigin = normalizePermissionOrigin(new URL(initiator).origin);
+      if (settings.sitePermissions[initiatorOrigin]?.adBlock === 'allow') return false;
+    } catch (_) { /* no referrer */ }
+  }
   if (details.resourceType === 'mainFrame') return !!initiator;
   if (!initiator) return true;
   try {
-    if (sameSite(new URL(initiator).hostname, host)) return false;
+    const initiatorUrl = new URL(initiator);
+    if (sameSite(initiatorUrl.hostname, host)) return false;
   } catch (_) { /* no referrer */ }
   return true;
 }
@@ -1422,17 +1436,26 @@ function attachTabView(w, tab) {
     });
   });
 
-  // Links that try to open a new window open a new tab instead.
+  // User-initiated new windows open as tabs; unsolicited windows are popups.
   wc.setWindowOpenHandler(({ url: target }) => {
     if (/^https?:/i.test(target)) {
-      let blocked = settings.adBlockEnabled && (tab.isPrivate || !extensionWebRequestCompatibilityModeAtLaunch);
-      if (blocked) {
-        try { blocked = hostListed(new URL(target).hostname); } catch (_) { blocked = false; }
-      }
+      const blockingEnabled = settings.adBlockEnabled
+        && (tab.isPrivate || !extensionWebRequestCompatibilityModeAtLaunch);
+      let blockedHost = false;
+      try { blockedHost = hostListed(new URL(target).hostname); } catch (_) { /* invalid target */ }
+      const origin = normalizePermissionOrigin(tab.url);
+      const siteAllowsAds = !!origin && settings.sitePermissions[origin]?.adBlock === 'allow';
+      const lastClick = trustedClickTargets.get(wc);
+      const blocked = shouldBlockPopup({
+        enabled: blockingEnabled,
+        hostBlocked: blockedHost,
+        hasMatchingLinkClick: isMatchingLinkClick(target, lastClick),
+        siteAllowsAds,
+      });
       if (blocked) {
         recordBlockedRequest(tab.ses, {
           url: target,
-          initiatorOrigin: tab.url,
+          referrer: tab.url,
           resourceType: 'popup',
         });
         push(w);
@@ -1952,6 +1975,9 @@ nativeTheme.on('updated', () => {
   for (const assistant of aiAssistantWindows.values()) {
     if (!assistant.isDestroyed()) assistant.setBackgroundColor(popupBackgroundColor());
   }
+  for (const reader of readerWindows.values()) {
+    if (!reader.isDestroyed()) reader.setBackgroundColor(popupBackgroundColor());
+  }
 });
 
 function openAiAssistant(w) {
@@ -2001,6 +2027,87 @@ function openAiAssistant(w) {
       glassTransparency: settings.glassTransparency,
       glassDistortion: settings.glassDistortion,
     },
+  });
+}
+
+async function openReaderMode(w) {
+  const tab = activeTab(w);
+  if (!tab || !tab.view || !/^https?:\/\//i.test(tab.url)) {
+    dialog.showMessageBox(w.win, {
+      type: 'info',
+      message: 'Reader Mode needs an open webpage.',
+      detail: 'Open an article in a tab, then choose Reader Mode from the View menu.',
+    });
+    return;
+  }
+  const articleData = await tab.view.webContents.executeJavaScript(`(() => {
+    const root = document.querySelector('article') || document.querySelector('main')
+      || document.querySelector('[role="main"]') || document.body;
+    const elements = [...root.querySelectorAll('h1,h2,h3,h4,p,blockquote,li,pre')];
+    return {
+      title: (document.querySelector('h1')?.innerText || document.title || location.hostname).slice(0, 200),
+      url: location.href,
+      blocks: elements
+        .filter((element) => element.getClientRects().length > 0)
+        .map((element) => ({ tag: element.tagName.toLowerCase(), text: (element.innerText || '').slice(0, 4000) }))
+        .filter((block) => block.text.trim())
+        .slice(0, 400),
+    };
+  })()`);
+  if (w.win.isDestroyed()) return;
+  const article = normalizeReaderArticle(articleData);
+  if (!article) {
+    dialog.showMessageBox(w.win, {
+      type: 'info',
+      message: 'No readable article text was found.',
+      detail: 'Try a page with a visible article or main content section.',
+    });
+    return;
+  }
+
+  let reader = readerWindows.get(w);
+  if (!reader || reader.isDestroyed()) {
+    const bounds = w.win.getBounds();
+    reader = new BrowserWindow({
+      width: 760,
+      height: 820,
+      minWidth: 420,
+      minHeight: 500,
+      x: bounds.x + Math.max(0, Math.round((bounds.width - 760) / 2)),
+      y: bounds.y + CHROME_HEIGHT,
+      title: 'Reader Mode',
+      parent: w.win,
+      show: false,
+      backgroundColor: popupBackgroundColor(),
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    readerWindows.set(w, reader);
+    reader.on('closed', () => {
+      if (readerWindows.get(w) === reader) readerWindows.delete(w);
+    });
+    await reader.loadFile(path.join(__dirname, 'ui', 'reader.html'), {
+      query: { theme: settings.theme },
+    });
+  } else {
+    reader.focus();
+  }
+  await reader.webContents.executeJavaScript(`window.renderReaderArticle(${JSON.stringify(article)})`);
+  if (!reader.isVisible()) reader.show();
+}
+
+function openReaderModeSafely(w) {
+  openReaderMode(w).catch((error) => {
+    console.error('Could not open Reader Mode:', error.message);
+    if (!w.win.isDestroyed()) {
+      dialog.showMessageBox(w.win, {
+        type: 'error',
+        message: 'Could not open Reader Mode.',
+        detail: 'Reload the page and try again.',
+      });
+    }
   });
 }
 
@@ -2232,7 +2339,9 @@ async function readAiAssistantConfig() {
       || /[\u0000-\u001f\u007f]/.test(config.apiKey)) {
     throw new Error('The saved AI Assistant configuration is invalid.');
   }
-  return config;
+  const agentName = config.agentName === undefined ? 'Wumbu Assistant' : normalizeAgentName(config.agentName);
+  if (!agentName) throw new Error('The saved AI assistant name is invalid.');
+  return { ...config, agentName };
 }
 
 async function saveAiAssistantConfig(config) {
@@ -2519,7 +2628,7 @@ function push(w) {
     downloads: [...downloads.values()]
       .filter((download) => download.isPrivate === isPrivate)
       .map((download) => downloadSnapshot(download, isPrivate)),
-    trackersBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackerStats.count,
+    requestsBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackerStats.count,
     blockerOn: settings.adBlockEnabled && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
@@ -2763,7 +2872,7 @@ function privacyItems(w) {
       label: 'Wumbu request filters are off for extension blockers',
       enabled: false,
     }]),
-    { label: `Trackers blocked: ${requestFiltersEnabled ? trackerStats.count : 0}`, enabled: false },
+    { label: `Requests blocked: ${requestFiltersEnabled ? trackerStats.count : 0}`, enabled: false },
     {
       label: requestFiltersEnabled
         ? 'Do Not Track and Global Privacy Control: On'
@@ -2993,6 +3102,11 @@ function menuTemplate(w) {
       label: 'View',
       submenu: [
         { label: 'Reload Page', accelerator: 'CmdOrCtrl+R', click: () => wc && wc.reload() },
+        {
+          label: 'Reader Mode',
+          enabled: !!(tab && tab.view && /^https?:\/\//i.test(tab.url)),
+          click: () => openReaderModeSafely(w),
+        },
         { label: 'Show Next Tab', accelerator: 'Ctrl+Tab', click: () => cycleTab(w, 1) },
         { label: 'Show Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: () => cycleTab(w, -1) },
         { label: 'Workspaces...', click: () => w.win.webContents.send('open-workspaces') },
@@ -3018,6 +3132,11 @@ function dotsTemplate(w) {
     { type: 'separator' },
     { label: 'Settings...', click: () => openSettings(w) },
     { label: 'Save Page As...', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => saveWebPage(w) },
+    {
+      label: 'Reader Mode',
+      enabled: !!(tab && tab.view && /^https?:\/\//i.test(tab.url)),
+      click: () => openReaderModeSafely(w),
+    },
     { label: 'Bookmarks', submenu: bookmarkItems(w) },
     { label: 'Reading List', submenu: readingListItems(w) },
     { label: 'Extensions', submenu: extensionsMenuItems(w) },
@@ -3162,8 +3281,7 @@ ipcMain.handle('settings:ai-config:get', async (event) => {
     return {
       ok: true,
       configured: !!config,
-      provider: config ? config.provider : 'openai',
-      model: config ? config.model : '',
+      agentName: config ? config.agentName : '',
     };
   } catch (error) {
     console.error('Could not read AI Assistant configuration:', error.message);
@@ -3176,11 +3294,9 @@ ipcMain.handle('settings:ai-config:save', async (event, values = {}) => {
   if (!values || typeof values !== 'object' || Array.isArray(values)) {
     return { ok: false, error: 'The AI configuration is invalid.' };
   }
-  const provider = values.provider;
-  const model = typeof values.model === 'string' ? values.model.trim() : '';
+  const agentName = normalizeAgentName(values.agentName);
   const suppliedKey = typeof values.apiKey === 'string' ? values.apiKey.trim() : '';
-  if (!['openai', 'anthropic'].includes(provider)) return { ok: false, error: 'Choose OpenAI or Anthropic.' };
-  if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(model)) return { ok: false, error: 'Enter a valid model ID.' };
+  if (!agentName) return { ok: false, error: 'Enter a name up to 40 characters without line breaks.' };
   if (suppliedKey.length > 500 || /[\u0000-\u001f\u007f]/.test(suppliedKey)) {
     return { ok: false, error: 'The API key is invalid.' };
   }
@@ -3188,8 +3304,15 @@ ipcMain.handle('settings:ai-config:save', async (event, values = {}) => {
     const existing = await readAiAssistantConfig();
     const apiKey = suppliedKey || (existing && existing.apiKey);
     if (!apiKey) return { ok: false, error: 'Enter an API key to configure AI Assistant.' };
-    await saveAiAssistantConfig({ provider, model, apiKey });
-    return { ok: true, configured: true, provider, model };
+    const provider = suppliedKey ? providerForApiKey(apiKey) : existing.provider;
+    if (!provider) {
+      return { ok: false, error: 'That key format is not recognized. Use an OpenAI sk- key or an Anthropic sk-ant- key.' };
+    }
+    const model = existing && existing.provider === provider
+      ? existing.model
+      : DEFAULT_MODELS[provider];
+    await saveAiAssistantConfig({ agentName, provider, model, apiKey });
+    return { ok: true, configured: true, agentName, provider };
   } catch (error) {
     console.error('Could not save AI Assistant configuration:', error.message);
     return { ok: false, error: error.message };
@@ -3222,8 +3345,8 @@ ipcMain.handle('ai-assistant:config', async (event) => {
       ok: true,
       enabled: settings.aiAssistantEnabled,
       configured: !!config,
+      agentName: config ? config.agentName : '',
       provider: config ? config.provider : '',
-      model: config ? config.model : '',
     };
   } catch (error) {
     console.error('Could not load AI Assistant configuration:', error.message);
@@ -3336,6 +3459,11 @@ ipcMain.handle('ai-assistant:chat', async (event, values = {}) => {
       messages[messages.length - 1].content,
     ].join('\n');
   }
+
+  messages.unshift({
+    role: 'system',
+    content: `You are ${config.agentName}, a helpful, clear, and respectful browser assistant. Match the user's requested level of detail.`,
+  });
 
   return requestAssistantResponse(config, messages);
 });
@@ -3942,6 +4070,9 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     for (const assistant of aiAssistantWindows.values()) {
       if (!assistant.isDestroyed()) assistant.setBackgroundColor(popupBackgroundColor());
     }
+    for (const reader of readerWindows.values()) {
+      if (!reader.isDestroyed()) reader.setBackgroundColor(popupBackgroundColor());
+    }
   }
   if (previous.adBlockEnabled && !settings.adBlockEnabled) {
     clearBlockedRequestStats();
@@ -4262,6 +4393,23 @@ ipcMain.handle('passwords:delete', async (event, id) => {
 });
 
 // ---------- IPC from the toolbar UI ----------
+ipcMain.on('browser:trusted-click', (event, clickedURL) => {
+  const isBrowserTab = [...windows].some((browserWindow) => (
+    browserWindow.tabs.some((tab) => tab.view?.webContents === event.sender)
+  ));
+  if (!isBrowserTab || typeof clickedURL !== 'string') return;
+  let url = '';
+  if (clickedURL) {
+    try {
+      const parsed = new URL(clickedURL);
+      if (['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password) {
+        url = parsed.href;
+      }
+    } catch (_) { /* non-web link */ }
+  }
+  trustedClickTargets.set(event.sender, { at: Date.now(), url });
+});
+
 ipcMain.on('login-field-focus', (event, bounds) => {
   for (const w of windows) {
     const tab = w.tabs.find((item) => item.view.webContents === event.sender);

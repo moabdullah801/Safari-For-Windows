@@ -96,8 +96,15 @@
       const title = document.createElement('strong');
       title.textContent = origin;
       const summary = document.createElement('small');
+      const permissionNames = {
+        notifications: 'Notifications',
+        geolocation: 'Location',
+        camera: 'Camera',
+        microphone: 'Microphone',
+        adBlock: 'Ads and trackers',
+      };
       summary.textContent = Object.entries(rules)
-        .map(([permission, value]) => `${permission}: ${value}`)
+        .map(([permission, value]) => `${permissionNames[permission] || permission}: ${permission === 'adBlock' ? 'allowed' : value}`)
         .join(' · ');
       details.append(title, summary);
       const remove = document.createElement('button');
@@ -328,8 +335,7 @@
         setStatus($('#ai-config-status'), result.error || 'Could not load AI configuration.', true);
         return;
       }
-      $('#ai-provider').value = result.provider;
-      $('#ai-model').value = result.model;
+      $('#ai-agent-name').value = result.agentName || '';
       $('#clear-ai-config').disabled = !result.configured;
       setStatus($('#ai-config-status'), result.configured
         ? 'An API key is saved encrypted on this device. The key is never shown here.'
@@ -438,8 +444,7 @@
     submit.disabled = true;
     try {
       const result = await window.browser.settings.saveAiConfig({
-        provider: $('#ai-provider').value,
-        model: $('#ai-model').value,
+        agentName: $('#ai-agent-name').value,
         apiKey: $('#ai-api-key').value,
       });
       if (!result.ok) {
@@ -448,7 +453,8 @@
       }
       $('#ai-api-key').value = '';
       $('#clear-ai-config').disabled = false;
-      setStatus($('#ai-config-status'), 'Configuration saved. The API key is encrypted on this device.');
+      $('#ai-agent-name').value = result.agentName;
+      setStatus($('#ai-config-status'), `Saved ${result.agentName}. The API key is encrypted on this device; provider detected as ${result.provider}.`);
     } catch (error) {
       console.error('Could not save AI configuration:', error);
       setStatus($('#ai-config-status'), 'Could not save AI configuration.', true);
@@ -469,6 +475,7 @@
         return;
       }
       $('#ai-api-key').value = '';
+      $('#ai-agent-name').value = '';
       setStatus($('#ai-config-status'), 'Saved API key removed from this device.');
       const assistantEnabled = settingControls.find((control) => control.dataset.setting === 'aiAssistantEnabled');
       assistantEnabled.checked = false;
