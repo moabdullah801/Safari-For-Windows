@@ -753,6 +753,22 @@
     }
   });
 
+  $('#import-bookmarks').addEventListener('click', async () => {
+    const status = $('#bookmark-import-status');
+    try {
+      const result = await window.browser.settings.importBookmarks();
+      if (result.canceled) return;
+      if (!result.ok) {
+        setStatus(status, result.error || 'Bookmark import failed.', true);
+        return;
+      }
+      setStatus(status, `Imported ${result.imported} bookmarks; skipped ${result.skipped} duplicates.`);
+    } catch (error) {
+      console.error('Could not import browser bookmarks:', error);
+      setStatus(status, 'Could not import bookmarks. Try exporting the bookmarks as HTML and importing again.', true);
+    }
+  });
+
   $('#password-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const formElement = event.currentTarget;

@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('browser', {
     clearBlockedRequests: () => ipcRenderer.invoke('settings:clear-blocked-requests'),
     listPasswords: () => ipcRenderer.invoke('passwords:list'),
     importPasswords: () => ipcRenderer.invoke('passwords:import'),
+    importBookmarks: () => ipcRenderer.invoke('bookmarks:import'),
     addPassword: (entry) => ipcRenderer.invoke('passwords:add', entry),
     copyPassword: (id) => ipcRenderer.invoke('passwords:copy', id),
     deletePassword: (id) => ipcRenderer.invoke('passwords:delete', id),

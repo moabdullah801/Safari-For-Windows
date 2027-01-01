@@ -150,6 +150,7 @@ body.start-liquid-glass .start-glass-layer { display: block; }
 .welcome { width: min(610px, 100%); margin: clamp(72px, 15vh, 150px) auto 84px; text-align: center; }
 .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size: 42px; font-weight: 400; }
+.search-area { position: relative; width: 100%; }
 .search {
   height: 58px;
   display: flex;
@@ -185,6 +186,47 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
 .search svg { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; user-select: text; }
 .search input::placeholder { color: var(--muted); }
+.search-suggestions {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 7px);
+  left: 0;
+  right: 0;
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: left;
+}
+.search-suggestions[hidden] { display: none; }
+.search-suggestion {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.search-suggestion + .search-suggestion { border-top: 1px solid var(--line); }
+.search-suggestion:hover, .search-suggestion[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.search-suggestion-title, .search-suggestion-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-suggestion-title { font-size: 13px; font-weight: 600; }
+.search-suggestion-url { color: var(--muted); font-size: 11px; }
+.start-liquid-glass .search-suggestions {
+  background: color-mix(in srgb, var(--surface) var(--glass-opacity), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
 .lucky-search { min-height: 34px; flex: none; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
 .lucky-search:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .lucky-search:disabled { opacity: 0.55; cursor: not-allowed; }

@@ -14,7 +14,7 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 - **Tab context menu:** right-click a tab to mute, duplicate, pin, refresh, close, manage its group, or change split-screen membership.
 - **Fullscreen:** use the window-controls button or press F11 to hide the toolbar and tab strip; press F11 or Escape to exit.
 - **Private tabs:** use the mask button beside New Tab to open an isolated private tab.
-- **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu.
+- **Bookmarks:** use the star button to save or remove the current page; open saved pages from the Bookmarks menu. Import Chrome, Edge, or Firefox bookmarks from a standard HTML bookmark export in Settings.
 - **Reader Mode:** choose View > Reader Mode to extract visible article text locally into a clean, adjustable, printable reading window. No extracted text is sent anywhere.
 - **Profiles and continuity:** create separate local profiles for settings, bookmarks, history, passwords, and website data. Switch profiles by restarting Wumbu, or export/import an encrypted backup containing settings, bookmarks, favorites, history, and passwords. Backups exclude cookies, active sessions, cache, extensions, and external wallpaper files.
 - **Install websites:** choose "Install This Site as an App" from the top-right menu to add a Windows desktop shortcut that opens the site in its own browser window.
@@ -67,6 +67,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 |---|---|
 | `main.js` | Windows, tabs, tab groups, privacy filters, menus |
 | `profile-store.js` | Profile registry, isolated profile paths, and encrypted backup envelope |
+| `bookmark-import.js` | Validates and parses browser-exported HTML bookmarks |
 | `password-utils.js` | Cryptographically generated passwords |
 | `preload.js` | Safe bridge between the toolbar and the main process |
 | `login-preload.js` | Detects focused login fields and sends coordinates only to the main process |
@@ -88,7 +89,7 @@ Manifest V2 extensions that use `chrome.webRequest` can be tried by enabling **E
 
 - The built-in host list does not hide page elements or apply path-specific rules.
 - History is local to each profile and is not synced between devices. Private tabs and windows are excluded.
-- Password autofill requires choosing an entry. Save/update prompts can be disabled in Settings and are limited to secure sites (plus localhost for development). Password import requires a CSV export from Chrome or Edge; direct profile migration is not implemented.
+- Password autofill requires choosing an entry. Save/update prompts can be disabled in Settings and are limited to secure sites (plus localhost for development). Password import requires a CSV export from Chrome or Edge; bookmark import requires an HTML export. Direct browser profile migration is not implemented.
 - Profiles are local to this device; there is no cloud sync. Profile switching restarts Wumbu. Encrypted backups require a passphrase that Wumbu cannot recover; cookies, active sessions, cache, extensions, and external wallpaper files are not included.
 - Passkey creation and selection depend on supported websites, Chromium WebAuthn, and Windows Hello or a security key. The app does not export or store passkey private keys.
 - Website desktop shortcuts are currently Windows-only. Chrome Web Store extensions can be browsed, but the store's install flow is not supported by Electron; load an extracted extension folder from the Extensions manager instead.

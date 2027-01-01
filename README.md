@@ -6,7 +6,7 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 
 ## ✨ Features
 
-- **Everyday browsing** – Tabs with open-tab search, named workspaces, tab groups, split screen, bookmarks, Favorites, Reading List, history, download controls, and a Start Page tool for opening multiple addresses at once.
+- **Everyday browsing** – Tabs with open-tab search, named workspaces, tab groups, split screen, bookmarks, HTML bookmark import from Chrome/Edge/Firefox, Favorites, Reading List, history, download controls, and a Start Page tool for opening multiple addresses at once.
 - **Search** – Choose Google, DuckDuckGo, Bing, Brave Search, Yahoo Search, Ecosia, or Startpage. Start Page suggestions use local browsing history; “I'm Feeling Lucky” works with Google and DuckDuckGo.
 - **Start Page** – Custom backgrounds, pinned extension shortcuts, and editable Favorites.
 - **Accessibility** – Optional Simple Mode enlarges browser controls and Start Page text; it does not filter website content.

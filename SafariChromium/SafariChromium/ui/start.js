@@ -122,10 +122,13 @@
   const searchForm = document.getElementById('search-form');
   const searchInput = document.getElementById('search');
   const luckyButton = document.getElementById('lucky-search');
+  const searchArea = document.getElementById('search-area');
   const searchSuggestions = document.getElementById('search-suggestions');
   const searchSuggestionStatus = document.getElementById('search-suggestion-status');
   let suggestionsTimer = null;
   let suggestionsRequest = 0;
+  let currentSuggestions = [];
+  let activeSuggestionIndex = -1;
   searchForm.action = action;
   searchInput.name = parameter;
   document.getElementById('engine-label').textContent = name;
@@ -150,14 +153,80 @@
     }
     window.location.assign(destination.href);
   });
+
+  function renderSearchSuggestions(suggestions) {
+    currentSuggestions = suggestions;
+    activeSuggestionIndex = -1;
+    searchSuggestions.replaceChildren();
+    for (const [index, suggestion] of suggestions.entries()) {
+      const option = document.createElement('button');
+      option.id = `search-suggestion-${index}`;
+      option.className = 'search-suggestion';
+      option.type = 'button';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const title = document.createElement('span');
+      title.className = 'search-suggestion-title';
+      title.textContent = suggestion.title || suggestion.url;
+      const url = document.createElement('span');
+      url.className = 'search-suggestion-url';
+      url.textContent = suggestion.url;
+      option.append(title, url);
+      option.addEventListener('mousedown', (event) => event.preventDefault());
+      option.addEventListener('click', () => openSearchSuggestion(suggestion));
+      searchSuggestions.append(option);
+    }
+    searchSuggestions.hidden = suggestions.length === 0;
+    searchInput.setAttribute('aria-expanded', String(suggestions.length > 0));
+    searchInput.removeAttribute('aria-activedescendant');
+  }
+
+  function clearSearchSuggestions() {
+    if (suggestionsTimer) clearTimeout(suggestionsTimer);
+    suggestionsTimer = null;
+    suggestionsRequest += 1;
+    renderSearchSuggestions([]);
+  }
+
+  function setActiveSuggestion(index) {
+    if (!currentSuggestions.length) return;
+    activeSuggestionIndex = (index + currentSuggestions.length) % currentSuggestions.length;
+    const options = searchSuggestions.querySelectorAll('.search-suggestion');
+    options.forEach((option, optionIndex) => {
+      const active = optionIndex === activeSuggestionIndex;
+      option.setAttribute('aria-selected', String(active));
+      if (active) {
+        searchInput.setAttribute('aria-activedescendant', option.id);
+        option.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function openSearchSuggestion(suggestion) {
+    let destination;
+    try {
+      destination = new URL(suggestion.url);
+      if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {
+        throw new Error('Unsupported address');
+      }
+    } catch (error) {
+      console.error('Could not open the selected search suggestion:', error);
+      searchSuggestionStatus.textContent = 'This history suggestion has an invalid website address.';
+      searchSuggestionStatus.hidden = false;
+      clearSearchSuggestions();
+      return;
+    }
+    clearSearchSuggestions();
+    window.location.assign(destination.href);
+  }
+
   searchInput.addEventListener('input', () => {
     if (suggestionsTimer) clearTimeout(suggestionsTimer);
     const text = searchInput.value.trim();
     const requestId = ++suggestionsRequest;
-    searchSuggestions.replaceChildren();
+    renderSearchSuggestions([]);
+    searchSuggestionStatus.hidden = true;
     if (text.length < 2) {
-      searchSuggestions.replaceChildren();
-      searchSuggestionStatus.hidden = true;
       return;
     }
     suggestionsTimer = setTimeout(async () => {
@@ -165,20 +234,40 @@
         const result = await window.startPageSuggestions.search(text);
         if (requestId !== suggestionsRequest || searchInput.value.trim() !== text) return;
         if (!result.ok) throw new Error(result.error || 'Could not load local search suggestions.');
-        searchSuggestions.replaceChildren();
-        for (const suggestion of result.suggestions) {
-          const option = document.createElement('option');
-          option.value = suggestion.url;
-          option.label = suggestion.title || suggestion.url;
-          searchSuggestions.append(option);
-        }
+        if (!Array.isArray(result.suggestions)) throw new Error('The local search suggestion response is invalid.');
+        renderSearchSuggestions(result.suggestions);
         searchSuggestionStatus.hidden = true;
       } catch (requestError) {
+        if (requestId !== suggestionsRequest) return;
         console.error('Could not load local search suggestions:', requestError);
+        renderSearchSuggestions([]);
         searchSuggestionStatus.textContent = 'Local search suggestions are unavailable right now.';
         searchSuggestionStatus.hidden = false;
       }
     }, 140);
+  });
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' && currentSuggestions.length) {
+      event.preventDefault();
+      setActiveSuggestion(activeSuggestionIndex + 1);
+    } else if (event.key === 'ArrowUp' && currentSuggestions.length) {
+      event.preventDefault();
+      setActiveSuggestion(activeSuggestionIndex < 0 ? currentSuggestions.length - 1 : activeSuggestionIndex - 1);
+    } else if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+      event.preventDefault();
+      openSearchSuggestion(currentSuggestions[activeSuggestionIndex]);
+    } else if (event.key === 'Escape' && !searchSuggestions.hidden) {
+      event.preventDefault();
+      clearSearchSuggestions();
+    }
+  });
+  searchInput.addEventListener('blur', () => {
+    window.setTimeout(() => {
+      if (!searchArea.contains(document.activeElement)) clearSearchSuggestions();
+    }, 0);
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!searchArea.contains(event.target)) clearSearchSuggestions();
   });
 
   const grid = document.getElementById('favorite-grid');

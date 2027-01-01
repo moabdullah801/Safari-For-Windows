@@ -14,6 +14,7 @@ const { fileURLToPath, pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
 const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
+const { MAX_BOOKMARKS, MAX_FILE_BYTES: MAX_BOOKMARK_IMPORT_BYTES, parseBookmarksHtml } = require('./bookmark-import');
 const ProfileStore = require('./profile-store');
 const BlockedRequestStore = require('./blocked-request-store');
 const { generatePassword } = require('./password-utils');
@@ -4337,6 +4338,44 @@ ipcMain.handle('passwords:import', async (event) => {
     return { ok: true, imported: additions.length, skipped: imported.length - additions.length };
   } catch (err) {
     return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('bookmarks:import', async (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const selection = await dialog.showOpenDialog(owner, {
+    title: 'Import browser bookmarks',
+    properties: ['openFile'],
+    filters: [{ name: 'HTML bookmark export', extensions: ['html', 'htm'] }],
+  });
+  if (selection.canceled || !selection.filePaths[0]) return { ok: false, canceled: true };
+  try {
+    const filePath = selection.filePaths[0];
+    if (fs.statSync(filePath).size > MAX_BOOKMARK_IMPORT_BYTES) {
+      throw new Error('The bookmark export is too large.');
+    }
+    const imported = parseBookmarksHtml(fs.readFileSync(filePath, 'utf8'));
+    if (!imported.length) {
+      return { ok: false, error: 'No supported HTTP or HTTPS bookmarks were found in that HTML file.' };
+    }
+    const existingUrls = new Set(bookmarks.map((bookmark) => bookmark.url));
+    const additions = imported.filter((bookmark) => !existingUrls.has(bookmark.url));
+    if (bookmarks.length + additions.length > MAX_BOOKMARKS) {
+      throw new Error('Wumbu supports up to 50,000 saved bookmarks.');
+    }
+    if (!additions.length) return { ok: true, imported: 0, skipped: imported.length };
+    const previous = bookmarks;
+    bookmarks = [...additions, ...bookmarks];
+    if (!saveBookmarks()) {
+      bookmarks = previous;
+      throw new Error('Could not save imported bookmarks.');
+    }
+    windows.forEach(push);
+    return { ok: true, imported: additions.length, skipped: imported.length - additions.length };
+  } catch (error) {
+    console.error('Could not import browser bookmarks:', error.message);
+    return { ok: false, error: error.message };
   }
 });
 
