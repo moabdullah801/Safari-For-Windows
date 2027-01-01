@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('browser', {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     save: (updates) => ipcRenderer.invoke('settings:save', updates),
+    setParentPin: (values) => ipcRenderer.invoke('parental:set-pin', values),
+    setParentalEnabled: (values) => ipcRenderer.invoke('parental:set-enabled', values),
+    setParentalBlockedDomains: (values) => ipcRenderer.invoke('parental:set-blocked-domains', values),
     pickStartPageImage: () => ipcRenderer.invoke('settings:pick-start-image'),
     samplePerformance: () => ipcRenderer.invoke('performance:sample'),
     recommendPerformance: () => ipcRenderer.invoke('performance:recommend'),

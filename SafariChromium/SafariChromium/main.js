@@ -21,6 +21,7 @@ const { requestAssistantResponse } = require('./ai-provider-client');
 const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
+const ParentalFilter = require('./parental-filter');
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
@@ -167,17 +168,33 @@ let updateCheckPromise = null;
 let updatePromptOpen = false;
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+const parentalControlsFile = path.join(app.getPath('userData'), 'parental-controls.json');
 const sessionRecoveryFile = path.join(app.getPath('userData'), 'session-recovery.json');
 const aiAssistantConfigFile = path.join(app.getPath('userData'), 'ai-assistant.enc');
 let restoringSession = false;
 let settings = {
   ...SETTINGS_DEFAULTS,
   visibleToolbarButtons: [...DEFAULT_TOOLBAR_BUTTONS],
+  parentalControlsEnabled: false,
 };
 try {
   const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
   settings = { ...settings, ...saved };
 } catch (_) { /* first run */ }
+if (typeof settings.parentalControlsEnabled !== 'boolean') settings.parentalControlsEnabled = false;
+let parentalControls = { pin: null, blockedDomains: [] };
+try {
+  const saved = JSON.parse(fs.readFileSync(parentalControlsFile, 'utf8'));
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    parentalControls = {
+      pin: saved.pin && typeof saved.pin.salt === 'string' && typeof saved.pin.hash === 'string' ? saved.pin : null,
+      blockedDomains: Array.isArray(saved.blockedDomains)
+        ? ParentalFilter.normalizeDomainList(saved.blockedDomains.join('\n')) : [],
+    };
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') console.error('Could not load parental controls:', error.message);
+}
 delete settings.startPageLiquidGlass;
 if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme === 'system') {
   // Keep the saved theme selection.
@@ -728,6 +745,13 @@ function configureSession(ses) {
   // extension blockers own requests in the opt-in compatibility mode.
   if (ses !== session.defaultSession || !extensionWebRequestCompatibilityModeAtLaunch) {
     ses.webRequest.onBeforeRequest((details, callback) => {
+      if (settings.parentalControlsEnabled) {
+        let host = '';
+        try { host = new URL(details.url).hostname; } catch (_) { /* non-URL request */ }
+        if (ParentalFilter.matchingDomain(host, new Set(parentalControls.blockedDomains))) {
+          return callback({ cancel: true });
+        }
+      }
       if (settings.adBlockEnabled && isTracker(details)) {
         recordBlockedRequest(ses, details);
         return callback({ cancel: true });
@@ -2976,6 +3000,10 @@ ipcMain.handle('settings:get', (event) => {
   const { extraExtensions: _directories, ...publicSettings } = settings;
   return {
     ...publicSettings,
+    parentalControls: {
+      hasPin: Boolean(parentalControls.pin),
+      blockedDomains: [...parentalControls.blockedDomains],
+    },
     profile: { id: activeProfile.id, name: activeProfile.name },
     profileError: profileRegistryError,
     appVersion: app.getVersion(),
@@ -2986,6 +3014,77 @@ ipcMain.handle('settings:get', (event) => {
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
     secureStorageAvailable: isVaultEncryptionAvailable(),
   };
+});
+
+function saveParentalControls() {
+  const temporaryFile = `${parentalControlsFile}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(parentalControlsFile), { recursive: true });
+    fs.writeFileSync(temporaryFile, JSON.stringify(parentalControls), { mode: 0o600 });
+    fs.renameSync(temporaryFile, parentalControlsFile);
+    return true;
+  } catch (error) {
+    console.error('Could not save parental controls:', error.message);
+    try { fs.unlinkSync(temporaryFile); } catch (_) { /* no temporary file to clean up */ }
+    return false;
+  }
+}
+
+async function parentalPinMatches(pin) {
+  return ParentalFilter.verifyPin(pin, parentalControls.pin);
+}
+
+ipcMain.handle('parental:set-pin', async (event, { pin, currentPin } = {}) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (parentalControls.pin && !await parentalPinMatches(currentPin)) {
+    return { ok: false, error: 'The current parent PIN is incorrect.' };
+  }
+  try {
+    const previous = parentalControls.pin;
+    parentalControls.pin = await ParentalFilter.createPinRecord(pin);
+    if (!saveParentalControls()) {
+      parentalControls.pin = previous;
+      return { ok: false, error: 'Could not save the parent PIN.' };
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('parental:set-enabled', async (event, { pin, enabled } = {}) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (typeof enabled !== 'boolean' || !parentalControls.pin || !await parentalPinMatches(pin)) {
+    return { ok: false, error: 'Enter the correct parent PIN.' };
+  }
+  if (enabled && settings.extensionWebRequestCompatibilityMode) {
+    return { ok: false, error: 'Turn off extension webRequest compatibility mode before enabling Parental Controls.' };
+  }
+  const previous = settings.parentalControlsEnabled;
+  settings.parentalControlsEnabled = enabled;
+  if (!saveSettings()) {
+    settings.parentalControlsEnabled = previous;
+    return { ok: false, error: 'Could not save Parental Controls.' };
+  }
+  return { ok: true, enabled };
+});
+
+ipcMain.handle('parental:set-blocked-domains', async (event, { pin, domains } = {}) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!parentalControls.pin || !await parentalPinMatches(pin)) {
+    return { ok: false, error: 'Enter the correct parent PIN.' };
+  }
+  try {
+    const previous = parentalControls.blockedDomains;
+    parentalControls.blockedDomains = ParentalFilter.normalizeDomainList(domains);
+    if (!saveParentalControls()) {
+      parentalControls.blockedDomains = previous;
+      return { ok: false, error: 'Could not save the blocked websites.' };
+    }
+    return { ok: true, count: parentalControls.blockedDomains.length };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.handle('settings:ai-config:get', (event) => {
