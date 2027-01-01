@@ -29,10 +29,17 @@ const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
 const UiCustomization = require('./ui-customization');
-const { MAX_FEED_BYTES, parseFeed } = require('./startpage-feeds');
+const {
+  MAX_FEED_BYTES,
+  applyDefaultFeedPreferences,
+  parseFeed,
+} = require('./startpage-feeds');
 const LocaleManager = require('./locale-manager');
 const secureStorage = createSafeStorageAdapter(safeStorage, process.platform);
 app.userAgentFallback = stripWumbuUserAgent(app.userAgentFallback);
+if (process.platform === 'win32') {
+  app.setAppUserModelId(require('./package.json').build.appId);
+}
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
@@ -132,8 +139,9 @@ const SETTINGS_DEFAULTS = {
   startPageImageWidth: 100,
   startPageImageHeight: 100,
   startPageImageZoom: 100,
-  startPageNewsEnabled: false,
-  startPageTrendsEnabled: false,
+  startPageNewsEnabled: true,
+  startPageTrendsEnabled: true,
+  startPageFeedsDefaultsApplied: false,
   startPageTrendRegion: 'US',
   musicPopupEnabled: false,
   language: 'en',
@@ -319,6 +327,7 @@ if (!START_PAGE_TREND_REGIONS.has(settings.startPageTrendRegion)) {
 if (!Object.hasOwn(LocaleManager.SUPPORTED_LANGUAGES, settings.language)) {
   settings.language = SETTINGS_DEFAULTS.language;
 }
+app.commandLine.appendSwitch('lang', LocaleManager.websiteLocale(settings.language));
 if (settings.startPageBackgroundImage) {
   settings.startPageBackgroundImage = path.resolve(settings.startPageBackgroundImage);
   if (!START_PAGE_IMAGE_EXTENSIONS.has(path.extname(settings.startPageBackgroundImage).toLowerCase())) {
@@ -389,6 +398,10 @@ function saveSettings() {
     console.warn('Could not save settings:', err && err.message);
     return false;
   }
+}
+
+if (applyDefaultFeedPreferences(settings)) {
+  if (!saveSettings()) console.warn('Could not persist the default-on Start Page feed settings.');
 }
 
 function saveSessionRecovery() {
@@ -3348,7 +3361,11 @@ function showExtensionsMenu(w, x, y) {
 
 ipcMain.handle('settings:get', async (event) => {
   if (!isSettingsSender(event.sender)) return null;
-  const { extraExtensions: _directories, ...publicSettings } = settings;
+  const {
+    extraExtensions: _directories,
+    startPageFeedsDefaultsApplied: _feedsDefaults,
+    ...publicSettings
+  } = settings;
   return {
     ...publicSettings,
     parentalControls: {
@@ -4380,7 +4397,9 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.hardwareAcceleration !== settings.hardwareAcceleration
       || previous.cacheEnabled !== settings.cacheEnabled
       || previous.widevineEnabled !== settings.widevineEnabled
+      || previous.language !== settings.language
       || extensionRequestModeChanged,
+    websiteLanguageChanged: previous.language !== settings.language,
   };
 });
 
@@ -5122,7 +5141,6 @@ app.whenReady().then(async () => {
   if (profileRegistryError) dialog.showErrorBox('Browser profiles unavailable', profileRegistryError);
   await initializeWidevineIfEnabled();
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.safari.chromium');
     setDefaultWebProtocols();
   }
   const installedSite = installedSiteLaunch();

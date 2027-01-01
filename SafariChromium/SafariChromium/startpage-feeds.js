@@ -47,4 +47,17 @@ function parseFeed(xml) {
   return items;
 }
 
-module.exports = { MAX_FEED_BYTES, MAX_FEED_ITEMS, parseFeed };
+function applyDefaultFeedPreferences(settings) {
+  if (settings.startPageFeedsDefaultsApplied === true) return false;
+  settings.startPageNewsEnabled = true;
+  settings.startPageTrendsEnabled = true;
+  settings.startPageFeedsDefaultsApplied = true;
+  return true;
+}
+
+module.exports = {
+  MAX_FEED_BYTES,
+  MAX_FEED_ITEMS,
+  applyDefaultFeedPreferences,
+  parseFeed,
+};

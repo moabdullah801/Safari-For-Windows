@@ -1,6 +1,14 @@
 const LANGUAGE_PACK_URL = 'https://raw.githubusercontent.com/moabdullah801/Wumbu/main/SafariChromium/SafariChromium/locales';
 const MAX_PACK_BYTES = 64 * 1024;
 const SUPPORTED_LANGUAGES = Object.freeze({ en: 'English', es: 'Español', fr: 'Français' });
+const WEBSITE_LOCALES = Object.freeze({ en: 'en-US', es: 'es-ES', fr: 'fr-FR' });
+
+function websiteLocale(language) {
+  if (!Object.hasOwn(WEBSITE_LOCALES, language)) {
+    throw new Error('The selected website language is not supported.');
+  }
+  return WEBSITE_LOCALES[language];
+}
 
 function validateLanguagePack(value, language) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -64,4 +72,5 @@ module.exports = {
   SUPPORTED_LANGUAGES,
   downloadLanguagePack,
   validateLanguagePack,
+  websiteLocale,
 };

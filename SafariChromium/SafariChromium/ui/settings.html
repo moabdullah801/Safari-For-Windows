@@ -98,7 +98,7 @@
 
     <section class="settings-section" data-settings-panel="theme" hidden>
       <h2 data-i18n="startPageContent">Start Page content</h2>
-      <p class="section-note">Optional feeds load only when enabled. BBC News and Google Trends receive your network address when Wumbu requests their public feeds; your searches and page contents are not sent.</p>
+      <p class="section-note">BBC News and Google Trends are enabled by default; turn either off here to stop its requests. Their providers receive your network address when Wumbu requests public feeds; your searches and page contents are not sent.</p>
       <label class="toggle-row"><span><strong data-i18n="showWorldNews">Show world news</strong><small>Load public headlines from BBC News when a Start Page opens</small></span><input type="checkbox" data-setting="startPageNewsEnabled"></label>
       <label class="toggle-row"><span><strong data-i18n="showPopularSearches">Show popular searches</strong><small>Load Google Trends for the selected region when a Start Page opens</small></span><input type="checkbox" data-setting="startPageTrendsEnabled"></label>
       <label class="select-row" for="start-page-trend-region"><span data-i18n="trendsRegion">Trends region</span>
@@ -164,7 +164,7 @@
           <option value="fr">Français</option>
         </select>
       </label>
-      <p class="section-note">Only the language you select is downloaded. Language packs contain interface text only; website content is not translated or sent anywhere.</p>
+      <p class="section-note">Only the language you select is downloaded. Restart Wumbu for websites to use the selected language in request headers and navigator.language. This does not translate page content.</p>
     </section>
 
     <section class="settings-section" data-settings-panel="general">

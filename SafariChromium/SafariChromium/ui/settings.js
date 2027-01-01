@@ -698,7 +698,12 @@
         ? 'Restart Wumbu to initialize the Widevine component.'
         : 'Widevine component checks will stop after restart.';
     }
-    if (result.restartRequired && !result.widevineChanged) messages.push('Restart Wumbu to apply restart-required settings.');
+    if (result.restartRequired && !result.widevineChanged && !result.websiteLanguageChanged) {
+      messages.push('Restart Wumbu to apply restart-required settings.');
+    }
+    if (result.websiteLanguageChanged) {
+      messages.push('Restart Wumbu for websites to use the selected language in their request headers and navigator.language.');
+    }
     if (result.extensionRequestModeChanged) {
       messages.push('Extension request-blocking mode disables Wumbu request-level privacy filters in regular windows.');
     }

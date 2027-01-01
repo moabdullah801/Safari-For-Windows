@@ -4,6 +4,7 @@ const {
   MAX_PACK_BYTES,
   downloadLanguagePack,
   validateLanguagePack,
+  websiteLocale,
 } = require('../locale-manager');
 
 function responseFor(body, status = 200) {
@@ -28,6 +29,13 @@ test('validates language IDs and plain-text messages', () => {
   }, 'es'), { language: 'es', messages: { search: 'Buscar' } });
   assert.throws(() => validateLanguagePack({ language: 'fr', messages: { search: 'Chercher' } }, 'es'), /invalid format/);
   assert.throws(() => validateLanguagePack({ language: 'es', messages: { search: '<script>' } }, 'es'), /invalid string/);
+});
+
+test('maps selected interface languages to Chromium website locales', () => {
+  assert.equal(websiteLocale('en'), 'en-US');
+  assert.equal(websiteLocale('es'), 'es-ES');
+  assert.equal(websiteLocale('fr'), 'fr-FR');
+  assert.throws(() => websiteLocale('de'), /not supported/);
 });
 
 test('downloads and validates only a requested supported locale', async () => {

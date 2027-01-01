@@ -1,6 +1,22 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_FEED_BYTES, parseFeed } = require('../startpage-feeds');
+const {
+  MAX_FEED_BYTES,
+  applyDefaultFeedPreferences,
+  parseFeed,
+} = require('../startpage-feeds');
+
+test('turns both feeds on once without overriding saved future choices', () => {
+  const settings = { startPageNewsEnabled: false, startPageTrendsEnabled: false };
+  assert.equal(applyDefaultFeedPreferences(settings), true);
+  assert.equal(settings.startPageNewsEnabled, true);
+  assert.equal(settings.startPageTrendsEnabled, true);
+  settings.startPageNewsEnabled = false;
+  settings.startPageTrendsEnabled = false;
+  assert.equal(applyDefaultFeedPreferences(settings), false);
+  assert.equal(settings.startPageNewsEnabled, false);
+  assert.equal(settings.startPageTrendsEnabled, false);
+});
 
 test('parses safe RSS feed items and decodes escaped and CDATA text', () => {
   assert.deepEqual(parseFeed(`<rss><channel>
