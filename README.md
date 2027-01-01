@@ -3,6 +3,7 @@
 **A privacy-focused browser for Windows and Linux, powered by Chromium and Electron.**
 
 Wumbu provides a modern browsing experience with its own branding and interface, while using Chromium for web compatibility and performance.
+See the [v1.0.7 changelog](./CHANGELOG.md) for this release's highlights.
 
 ## ✨ Features
 
@@ -116,7 +117,7 @@ This creates AppImage and Debian packages in `dist`. GitHub Actions has separate
 - **Platforms:** Windows and Linux
 - **Framework:** Electron
 - **Engine:** Chromium
-- **Version:** 1.0.6
+- **Version:** 1.0.7
 - **Packaging:** electron-builder
 
 ## ⚖️ Credits & Licensing
