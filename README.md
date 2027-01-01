@@ -4,6 +4,7 @@
 
 Wumbu provides a modern browsing experience with its own branding and interface, while using Chromium for web compatibility and performance.
 See the [v1.0.9 changelog](./CHANGELOG.md) for this release's highlights.
+Learn how to use the [advanced UI customization features](./CUSTOMIZATION.md), including custom CSS and Start Page HTML.
 
 ## ✨ Features
 
