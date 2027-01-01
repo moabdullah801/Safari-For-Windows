@@ -36,17 +36,20 @@
       </div>
 
       <div class="right-group">
-        <button id="downloads-button" class="icon-btn" title="Downloads" aria-label="Downloads" aria-expanded="false">
+        <button id="media-button" class="icon-btn" title="Music player" aria-label="Music player" data-i18n-title="musicButton" hidden>
+          <svg viewBox="0 0 16 16"><path d="M6 12V3l8-1v9M6 5l8-1M6 12a2.5 1.5 0 1 1-5 0 2.5 1.5 0 0 1 5 0Zm8-1a2.5 1.5 0 1 1-5 0 2.5 1.5 0 0 1 5 0Z"/></svg>
+        </button>
+        <button id="downloads-button" class="icon-btn" title="Downloads" aria-label="Downloads" data-i18n-title="downloads" aria-expanded="false">
           <svg viewBox="0 0 16 16"><path d="M8 2v8m-3-3 3 3 3-3M3 13h10"/></svg>
           <span id="download-badge" class="download-badge" hidden></span>
         </button>
-        <button id="extensions" class="icon-btn" title="Extensions" aria-label="Extensions">
+        <button id="extensions" class="icon-btn" title="Extensions" aria-label="Extensions" data-i18n-title="extensions">
           <svg viewBox="0 0 16 16"><path d="M6 2h2a1.5 1.5 0 0 1 3 0h2v4h1a1.5 1.5 0 0 1 0 3h-1v5H8v-1a1.5 1.5 0 0 0-3 0v1H2V9h1a1.5 1.5 0 0 0 0-3H2V2h4z"/></svg>
         </button>
-        <button id="print" class="icon-btn" title="Print page" aria-label="Print page">
+        <button id="print" class="icon-btn" title="Print page" aria-label="Print page" data-i18n-title="printPage">
           <svg viewBox="0 0 16 16"><path d="M4 5V2h8v3M4 11H2V6h12v5h-2M4 9h8v5H4z"/></svg>
         </button>
-        <button id="bookmark" class="icon-btn" title="Bookmark this page" aria-label="Bookmark this page">
+        <button id="bookmark" class="icon-btn" title="Bookmark this page" aria-label="Bookmark this page" data-i18n-title="bookmarkPage">
           <svg viewBox="0 0 16 16"><path d="m8 2 1.8 3.8 4.2.6-3 2.9.7 4.2L8 11.5l-3.7 2 .7-4.2-3-2.9 4.2-.6z"/></svg>
         </button>
         <button id="passwords" class="icon-btn" title="Saved passwords" aria-label="Saved passwords">
@@ -146,6 +149,7 @@
   </div>
 
   <script src="ui-theme-colors.js"></script>
+  <script src="localization.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

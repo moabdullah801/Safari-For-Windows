@@ -1,5 +1,13 @@
 (() => {
   const query = new URLSearchParams(location.search);
+  let localeMessages = {};
+  window.startPageLocale.load().then((result) => {
+    if (!result.ok || !result.pack) throw new Error(result.error || 'The language pack is unavailable.');
+    localeMessages = result.pack.messages;
+    window.WumbuLocalization.apply(localeMessages, result.pack.language);
+  }).catch((error) => {
+    console.error('Could not apply the Start Page language:', error);
+  });
   const theme = query.get('theme') || 'system';
   const uiScale = Number(query.get('uiScale'));
   const background = query.get('background') || 'aurora';
@@ -108,6 +116,42 @@
     }
   }
 
+  async function loadStartPageFeed(kind) {
+    const section = document.getElementById(`startpage-${kind}`);
+    const status = document.getElementById(`startpage-${kind}-status`);
+    const itemsElement = document.getElementById(`startpage-${kind}-items`);
+    try {
+      const region = query.get('trendRegion') || 'US';
+      const result = await window.startPageFeeds.load(kind, region);
+      if (!result.ok) throw new Error(result.error || 'Feed is unavailable.');
+      for (const item of result.items) {
+        const element = document.createElement(kind === 'news' ? 'a' : 'button');
+        element.className = kind === 'news' ? 'news-item' : 'trend-item';
+        if (kind === 'news') {
+          element.href = item.url;
+          element.target = '_blank';
+          element.rel = 'noopener noreferrer';
+        } else {
+          element.type = 'button';
+          element.addEventListener('click', () => {
+            searchInput.value = item.title;
+            searchForm.requestSubmit();
+          });
+        }
+        element.textContent = item.title;
+        itemsElement.append(element);
+      }
+      status.textContent = '';
+    } catch (error) {
+      console.error(`Could not load Start Page ${kind}:`, error);
+      status.textContent = kind === 'news'
+        ? (localeMessages.newsUnavailable || 'News is temporarily unavailable.')
+        : (localeMessages.trendsUnavailable || 'Popular searches are temporarily unavailable.');
+    }
+    section.hidden = false;
+    document.getElementById('startpage-content').hidden = false;
+  }
+
   const engines = {
     google: ['Google', 'https://www.google.com/search', 'q'],
     duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/', 'q'],
@@ -135,6 +179,13 @@
   if (!['google', 'duckduckgo'].includes(activeEngine)) {
     luckyButton.disabled = true;
     luckyButton.title = `${name} does not provide a supported direct “I’m Feeling Lucky” search.`;
+  }
+  const feeds = [
+    ['news', query.get('newsEnabled') === 'true'],
+    ['trends', query.get('trendsEnabled') === 'true'],
+  ];
+  for (const [kind, enabled] of feeds) {
+    if (enabled) loadStartPageFeed(kind);
   }
   luckyButton.addEventListener('click', () => {
     const searchText = searchInput.value.trim();

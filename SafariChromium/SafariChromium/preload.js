@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('browser', {
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
+    getLocale: () => ipcRenderer.invoke('ui:locale'),
     save: (updates) => ipcRenderer.invoke('settings:save', updates),
     setParentPin: (values) => ipcRenderer.invoke('parental:set-pin', values),
     setParentalEnabled: (values) => ipcRenderer.invoke('parental:set-enabled', values),

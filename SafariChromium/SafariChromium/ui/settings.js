@@ -30,6 +30,12 @@
     element.classList.toggle('error', error);
   }
 
+  async function applyInterfaceLanguage() {
+    const result = await window.browser.settings.getLocale();
+    if (!result.ok || !result.pack) throw new Error(result.error || 'The language pack is unavailable.');
+    window.WumbuLocalization.apply(result.pack.messages, result.pack.language);
+  }
+
   window.browser.settings.onUpdateStatus((message) => {
     $('#update-status').textContent = message;
   });
@@ -638,6 +644,10 @@
     $('#update-status').textContent = settings.updateStatus;
     $('#hardware-info').textContent = `Detected ${settings.hardwareInfo.memoryGB} GB RAM and ${settings.hardwareInfo.cpuCores} logical CPUs.`;
     setControls(settings);
+    applyInterfaceLanguage().catch((error) => {
+      console.error('Could not apply the selected interface language:', error);
+      setStatus(settingsStatus, 'Could not load the selected language pack. Try again or choose English.', true);
+    });
     loadAiConfig();
     $('#default-status').textContent = settings.defaultBrowser
       ? 'Wumbu has registered HTTP handling. Windows may require confirmation in Default apps.'
@@ -673,6 +683,12 @@
     if (updates.theme === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = updates.theme;
     updateDirtyState();
+    try {
+      await applyInterfaceLanguage();
+    } catch (error) {
+      console.error('Could not apply the selected interface language:', error);
+      setStatus(settingsStatus, 'Settings were saved, but the selected language could not be loaded.', true);
+    }
     const messages = [];
     if (result.widevineChanged) {
       messages.push(updates.widevineEnabled

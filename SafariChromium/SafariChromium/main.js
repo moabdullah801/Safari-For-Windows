@@ -2,7 +2,7 @@
 // Each window hosts its own Chromium tabs (WebContentsView), tab groups and
 // a privacy layer (tracker blocking, Do Not Track / GPC headers).
 const {
-  app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell, components, nativeTheme,
+  app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell, components, nativeTheme, screen,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -29,6 +29,8 @@ const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
 const UiCustomization = require('./ui-customization');
+const { MAX_FEED_BYTES, parseFeed } = require('./startpage-feeds');
+const LocaleManager = require('./locale-manager');
 const secureStorage = createSafeStorageAdapter(safeStorage, process.platform);
 app.userAgentFallback = stripWumbuUserAgent(app.userAgentFallback);
 
@@ -73,6 +75,7 @@ const OFFLINE_GAME_PATH = app.isPackaged
   ? path.join(process.resourcesPath, '26.3-wasm.html')
   : path.resolve(__dirname, '..', '..', '26.3-wasm.html');
 const START_PAGE_BACKGROUNDS = new Set(['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color']);
+const START_PAGE_TREND_REGIONS = new Set(['AU', 'CA', 'GB', 'US']);
 const TOOLBAR_BUTTONS = new Set([
   'shield', 'downloads', 'extensions', 'print', 'bookmark', 'passwords',
   'group', 'more', 'split', 'private', 'newtab',
@@ -129,6 +132,11 @@ const SETTINGS_DEFAULTS = {
   startPageImageWidth: 100,
   startPageImageHeight: 100,
   startPageImageZoom: 100,
+  startPageNewsEnabled: false,
+  startPageTrendsEnabled: false,
+  startPageTrendRegion: 'US',
+  musicPopupEnabled: false,
+  language: 'en',
   liquidGlass: false,
   glassTransparency: 35,
   glassDistortion: 50,
@@ -187,6 +195,7 @@ let nextTabId = 1;
 let nextGroupId = 1;
 const windows = new Set();
 const settingsWindows = new Set();
+const mediaWindows = new Map();
 const extensionWindows = new Set();
 const aiAssistantWindows = new Map();
 const readerWindows = new Map();
@@ -202,9 +211,57 @@ let updateCheckPromise = null;
 let updatePromptOpen = false;
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+const localePacksDirectory = path.join(app.getPath('userData'), 'locales');
 const parentalControlsFile = path.join(app.getPath('userData'), 'parental-controls.json');
 const sessionRecoveryFile = path.join(app.getPath('userData'), 'session-recovery.json');
 const aiAssistantConfigFile = path.join(app.getPath('userData'), 'ai-assistant.enc');
+
+function saveLocalePack(pack) {
+  const target = path.join(localePacksDirectory, `${pack.language}.json`);
+  const temporary = `${target}.tmp`;
+  try {
+    fs.mkdirSync(localePacksDirectory, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(temporary, JSON.stringify(pack), { mode: 0o600 });
+    fs.renameSync(temporary, target);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch (_) { /* no temporary file to clean up */ }
+    throw new Error(`Could not save the selected language pack: ${error.message}`);
+  }
+}
+
+async function loadLocalePack(language) {
+  if (language === 'en') return { language: 'en', messages: {} };
+  if (!Object.hasOwn(LocaleManager.SUPPORTED_LANGUAGES, language)) {
+    throw new Error('The selected interface language is not supported.');
+  }
+  const cachedPath = path.join(localePacksDirectory, `${language}.json`);
+  try {
+    const cached = JSON.parse(fs.readFileSync(cachedPath, 'utf8'));
+    return LocaleManager.validateLanguagePack(cached, language);
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('The cached language pack is invalid; downloading a fresh copy:', error.message);
+  }
+  if (!app.isPackaged) {
+    try {
+      const source = JSON.parse(fs.readFileSync(path.join(__dirname, 'locales', `${language}.json`), 'utf8'));
+      const pack = LocaleManager.validateLanguagePack(source, language);
+      saveLocalePack(pack);
+      return pack;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  const pack = await LocaleManager.downloadLanguagePack(language);
+  saveLocalePack(pack);
+  return pack;
+}
+
+function isUiLocaleSender(sender) {
+  return isSettingsSender(sender)
+    || isStartPageSender(sender)
+    || [...windows].some((browserWindow) => browserWindow.win.webContents === sender)
+    || [...mediaWindows.values()].some((win) => !win.isDestroyed() && win.webContents === sender);
+}
 let restoringSession = false;
 let settings = {
   ...SETTINGS_DEFAULTS,
@@ -253,6 +310,15 @@ if (typeof settings.startPageBackgroundColor !== 'string' || !/^#[\da-f]{6}$/i.t
   settings.startPageBackgroundColor = SETTINGS_DEFAULTS.startPageBackgroundColor;
 }
 if (typeof settings.startPageBackgroundImage !== 'string') settings.startPageBackgroundImage = '';
+for (const key of ['startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled']) {
+  if (typeof settings[key] !== 'boolean') settings[key] = SETTINGS_DEFAULTS[key];
+}
+if (!START_PAGE_TREND_REGIONS.has(settings.startPageTrendRegion)) {
+  settings.startPageTrendRegion = SETTINGS_DEFAULTS.startPageTrendRegion;
+}
+if (!Object.hasOwn(LocaleManager.SUPPORTED_LANGUAGES, settings.language)) {
+  settings.language = SETTINGS_DEFAULTS.language;
+}
 if (settings.startPageBackgroundImage) {
   settings.startPageBackgroundImage = path.resolve(settings.startPageBackgroundImage);
   if (!START_PAGE_IMAGE_EXTENSIONS.has(path.extname(settings.startPageBackgroundImage).toLowerCase())) {
@@ -1199,6 +1265,10 @@ function loadTabURL(tab, url) {
         background: settings.startPageBackground,
         backgroundColor: settings.startPageBackgroundColor,
         backgroundImage: startPageBackgroundImageURL(),
+        newsEnabled: settings.startPageNewsEnabled,
+        trendsEnabled: settings.startPageTrendsEnabled,
+        trendRegion: settings.startPageTrendRegion,
+        language: settings.language,
         imageWidth: settings.startPageImageWidth,
         imageHeight: settings.startPageImageHeight,
         imageZoom: settings.startPageImageZoom,
@@ -1400,7 +1470,7 @@ function createTab(w, url, activateNow = true, userAgent, isPrivate = w.isPrivat
   const tab = {
     id, view: null, title: 'New Tab', url: '', favicon: '', loading: false,
     groupId: null, isPinned: false, lastActivatedAt: Date.now(), hibernated: false, userAgent,
-    isPrivate: !!isPrivate, ses,
+    isPrivate: !!isPrivate, ses, mediaInfo: null, mediaVisualizerEnabled: false,
   };
   w.tabs.push(tab);
   attachTabView(w, tab);
@@ -1474,7 +1544,15 @@ function attachTabView(w, tab) {
     push(w);
   });
   wc.on('page-favicon-updated', (_e, icons) => { tab.favicon = icons[0] || ''; push(w); });
-  wc.on('did-start-loading', () => { tab.loading = true; push(w); });
+  wc.on('did-start-loading', () => {
+    tab.loading = true;
+    tab.mediaInfo = null;
+    tab.mediaVisualizerEnabled = false;
+    push(w);
+  });
+  wc.on('did-finish-load', () => {
+    if (!wc.isDestroyed()) wc.send('page-media:monitor', settings.musicPopupEnabled);
+  });
   wc.on('did-stop-loading', () => {
     tab.loading = false;
     if (!w.isPrivate && !tab.isPrivate && /^https?:/i.test(tab.url)) recordHistory(tab.url, tab.title);
@@ -1549,6 +1627,11 @@ function activate(w, id) {
   if (w.splitPickerOpen) setSplitPickerOpen(w, false);
   const tab = w.tabs.find((t) => t.id === id);
   if (!tab) return;
+  const previousTab = activeTab(w);
+  if (previousTab && previousTab !== tab && previousTab.mediaVisualizerEnabled) {
+    previousTab.mediaVisualizerEnabled = false;
+    previousTab.view?.webContents.send('page-media:visualizer', false);
+  }
   if (tab.ses === session.defaultSession && tab.view) chromeExtensions?.selectTab(tab.view.webContents);
   if (w.splitTabIds.includes(id)) {
     w.activeId = id;
@@ -2244,6 +2327,75 @@ function openDownloads(w) {
   win.loadFile(path.join(__dirname, 'ui', 'downloads.html'), { query: { theme: settings.theme } });
 }
 
+function openMediaPopup(w) {
+  if (!settings.musicPopupEnabled || !w || w.win.isDestroyed()) return false;
+  const existing = mediaWindows.get(w);
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return true;
+  }
+  const width = 400;
+  const height = 260;
+  const ownerBounds = w.win.getBounds();
+  const workArea = screen.getDisplayMatching(ownerBounds).workArea;
+  const x = Math.max(workArea.x, Math.min(ownerBounds.x + ownerBounds.width - width - 12, workArea.x + workArea.width - width));
+  const y = Math.max(workArea.y, Math.min(ownerBounds.y + CHROME_HEIGHT, workArea.y + workArea.height - height));
+  const win = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    minWidth: 360,
+    minHeight: 240,
+    maxWidth: 520,
+    maxHeight: 340,
+    title: 'Music Player - Wumbu',
+    parent: w.win,
+    resizable: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'ui', 'media-preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  mediaWindows.set(w, win);
+  win.setBackgroundColor(popupBackgroundColor());
+  win.setMenuBarVisibility(false);
+  win.on('closed', () => {
+    const active = activeTab(w);
+    if (active?.view && !active.view.webContents.isDestroyed()) {
+      active.mediaVisualizerEnabled = false;
+      active.view.webContents.send('page-media:visualizer', false);
+    }
+    if (mediaWindows.get(w) === win) mediaWindows.delete(w);
+  });
+  win.webContents.on('did-finish-load', () => {
+    const tab = activeTab(w);
+    win.webContents.send('media-popup:state', {
+      media: settings.musicPopupEnabled && tab?.mediaInfo?.hasMedia ? tab.mediaInfo : null,
+      musicPopupEnabled: settings.musicPopupEnabled,
+      language: settings.language,
+    });
+  });
+  win.loadFile(path.join(__dirname, 'ui', 'media.html'), { query: { theme: settings.theme, language: settings.language } });
+  return true;
+}
+
+function mediaOwnerForSender(sender) {
+  for (const [owner, win] of mediaWindows) {
+    if (!win.isDestroyed() && win.webContents === sender) return owner;
+  }
+  return null;
+}
+
+function mediaTabForSender(sender) {
+  for (const owner of windows) {
+    const tab = owner.tabs.find((item) => item.view?.webContents === sender);
+    if (tab) return { owner, tab };
+  }
+  return null;
+}
+
 function setDefaultWebProtocols() {
   if (app.isPackaged) {
     app.setAsDefaultProtocolClient('http', process.execPath, [`--safari-profile=${activeProfile.id}`]);
@@ -2652,10 +2804,21 @@ function push(w) {
       hibernated: !!t.hibernated, isPrivate: t.isPrivate, isPinned: !!t.isPinned,
     })),
     workspaces: settings.workspaces.map(({ id, name, urls }) => ({ id, name, tabCount: urls.length })),
+    musicPopupEnabled: settings.musicPopupEnabled,
+    media: settings.musicPopupEnabled && tab?.mediaInfo?.hasMedia ? tab.mediaInfo : null,
+    language: settings.language,
     splitTabIds: w.splitTabIds,
   };
   lastBlockedRevision = blockedRequestStore.revision;
   w.win.webContents.send('state', state);
+  const mediaWindow = mediaWindows.get(w);
+  if (mediaWindow && !mediaWindow.isDestroyed()) {
+    mediaWindow.webContents.send('media-popup:state', {
+      media: state.media,
+      musicPopupEnabled: state.musicPopupEnabled,
+      language: state.language,
+    });
+  }
   if (w.win.isFocused()) setMenu(w);
 }
 
@@ -3761,6 +3924,70 @@ ipcMain.handle('startpage:search-suggestions', (event, value) => {
   return { ok: true, suggestions };
 });
 
+ipcMain.handle('startpage:feed', async (event, kind, region) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  let url;
+  let featureEnabled;
+  if (kind === 'news') {
+    url = 'https://feeds.bbci.co.uk/news/world/rss.xml';
+    featureEnabled = settings.startPageNewsEnabled;
+  } else if (kind === 'trends') {
+    if (!START_PAGE_TREND_REGIONS.has(region)) return { ok: false, error: 'Choose a supported trends region.' };
+    url = `https://trends.google.com/trending/rss?geo=${region}`;
+    featureEnabled = settings.startPageTrendsEnabled;
+  } else {
+    return { ok: false, error: 'Choose a supported Start Page feed.' };
+  }
+  if (!featureEnabled) return { ok: false, error: 'Enable this feed in Settings before loading it.' };
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`The feed returned HTTP ${response.status}.`);
+    const contentLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > MAX_FEED_BYTES) {
+      throw new Error('The feed is too large.');
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('The feed response has no readable body.');
+    const chunks = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_FEED_BYTES) {
+        await reader.cancel();
+        throw new Error('The feed is too large.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+    const items = parseFeed(Buffer.concat(chunks).toString('utf8'));
+    if (!items.length) throw new Error('The feed did not contain any supported entries.');
+    return { ok: true, items };
+  } catch (error) {
+    console.warn(`Could not load Start Page ${kind} feed:`, error.message);
+    return {
+      ok: false,
+      error: kind === 'news'
+        ? 'News is temporarily unavailable. Try again later.'
+        : 'Popular searches are temporarily unavailable. Try again later.',
+    };
+  }
+});
+
+ipcMain.handle('ui:locale', async (event) => {
+  if (!isUiLocaleSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    return { ok: true, pack: await loadLocalePack(settings.language) };
+  } catch (error) {
+    console.error('Could not load the selected language pack:', error.message);
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('startpage:open-many-tabs', (event, values) => {
   if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   if (!Array.isArray(values) || values.length < 2 || values.length > 10
@@ -3935,6 +4162,18 @@ ipcMain.handle('startpage:open-pinned-extension', async (event, extensionId) => 
 ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   const previous = { ...settings };
+  if (Object.hasOwn(updates, 'language')) {
+    if (!Object.hasOwn(LocaleManager.SUPPORTED_LANGUAGES, updates.language)) {
+      return { ok: false, saved: false, error: 'Choose a supported interface language.' };
+    }
+    if (updates.language !== 'en' && updates.language !== settings.language) {
+      try {
+        await loadLocalePack(updates.language);
+      } catch (error) {
+        return { ok: false, saved: false, error: `Could not download the selected language pack: ${error.message}` };
+      }
+    }
+  }
   let startPageBackgroundImage = settings.startPageBackgroundImage;
   const validBackgroundColor = typeof updates.startPageBackgroundColor === 'string'
     && /^#[\da-f]{6}$/i.test(updates.startPageBackgroundColor);
@@ -3957,6 +4196,10 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (Object.hasOwn(updates, 'startPageBackground')
       && !START_PAGE_BACKGROUNDS.has(updates.startPageBackground)) {
     return { ok: false, saved: false, error: 'Choose a supported Start Page background.' };
+  }
+  if (Object.hasOwn(updates, 'startPageTrendRegion')
+      && !START_PAGE_TREND_REGIONS.has(updates.startPageTrendRegion)) {
+    return { ok: false, saved: false, error: 'Choose a supported Start Page trends region.' };
   }
   if (Object.hasOwn(updates, 'startPageBackgroundColor')
       && !validBackgroundColor) {
@@ -4025,6 +4268,8 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     settings.startPageBackgroundColor = updates.startPageBackgroundColor.toLowerCase();
   }
   if (Object.hasOwn(updates, 'startPageBackgroundImage')) settings.startPageBackgroundImage = startPageBackgroundImage;
+  if (Object.hasOwn(updates, 'startPageTrendRegion')) settings.startPageTrendRegion = updates.startPageTrendRegion;
+  if (Object.hasOwn(updates, 'language')) settings.language = updates.language;
   for (const key of UiCustomization.COLOR_KEYS) {
     if (Object.hasOwn(updates, key)) settings[key] = updates[key].toLowerCase();
   }
@@ -4038,7 +4283,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled', 'simpleMode']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled', 'simpleMode', 'startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -4090,6 +4335,10 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.startPageImageWidth !== settings.startPageImageWidth
       || previous.startPageImageHeight !== settings.startPageImageHeight
       || previous.startPageImageZoom !== settings.startPageImageZoom
+      || previous.startPageNewsEnabled !== settings.startPageNewsEnabled
+      || previous.startPageTrendsEnabled !== settings.startPageTrendsEnabled
+      || previous.startPageTrendRegion !== settings.startPageTrendRegion
+      || previous.language !== settings.language
       || previous.liquidGlass !== settings.liquidGlass
       || previous.glassTransparency !== settings.glassTransparency
       || previous.glassDistortion !== settings.glassDistortion
@@ -4106,6 +4355,17 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);
     }));
+  }
+  if (previous.musicPopupEnabled !== settings.musicPopupEnabled) {
+    for (const browserWindow of windows) {
+      browserWindow.tabs.forEach((tab) => {
+        if (tab.view && !tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.send('page-media:monitor', settings.musicPopupEnabled);
+        }
+        if (!settings.musicPopupEnabled) tab.mediaVisualizerEnabled = false;
+      });
+      if (!settings.musicPopupEnabled) mediaWindows.get(browserWindow)?.close();
+    }
   }
   windows.forEach(push);
   const extensionRequestModeChanged = previous.extensionWebRequestCompatibilityMode
@@ -4431,6 +4691,122 @@ ipcMain.handle('passwords:delete', async (event, id) => {
   }
 });
 
+ipcMain.on('page-media:state', (event, value = {}) => {
+  const record = mediaTabForSender(event.sender);
+  if (!record || !settings.musicPopupEnabled) return;
+  const { owner, tab } = record;
+  const hasMedia = value.hasMedia === true;
+  tab.mediaInfo = hasMedia ? {
+    hasMedia: true,
+    playing: value.playing === true,
+    hasVideo: value.hasVideo === true,
+    title: typeof value.title === 'string' ? value.title.slice(0, 180) : '',
+    artist: typeof value.artist === 'string' ? value.artist.slice(0, 120) : '',
+    album: typeof value.album === 'string' ? value.album.slice(0, 120) : '',
+    playlist: Array.isArray(value.playlist)
+      ? value.playlist.slice(0, 12).flatMap((entry) => {
+        if (!entry || typeof entry.title !== 'string' || typeof entry.url !== 'string') return [];
+        try {
+          const url = new URL(entry.url);
+          if (url.protocol !== 'https:' || url.hostname !== 'open.spotify.com'
+            || !/^\/track\/[a-zA-Z0-9]+\/?$/.test(url.pathname)) return [];
+          return [{ title: entry.title.slice(0, 120), url: url.href }];
+        } catch (_) {
+          return [];
+        }
+      })
+      : [],
+    source: (() => {
+      try { return new URL(tab.url).hostname.slice(0, 253); } catch (_) { return ''; }
+    })(),
+  } : null;
+  if (activeTab(owner) === tab) push(owner);
+});
+
+ipcMain.on('page-media:spectrum', (event, values) => {
+  const record = mediaTabForSender(event.sender);
+  if (!record || !settings.musicPopupEnabled || activeTab(record.owner) !== record.tab
+      || !Array.isArray(values) || values.length !== 16
+      || values.some((value) => !Number.isInteger(value) || value < 0 || value > 100)) return;
+  const win = mediaWindows.get(record.owner);
+  if (win && !win.isDestroyed()) win.webContents.send('media-popup:spectrum', values);
+});
+
+ipcMain.on('page-media:spectrum-status', (event, value) => {
+  const record = mediaTabForSender(event.sender);
+  if (!record || !settings.musicPopupEnabled || activeTab(record.owner) !== record.tab
+      || typeof value !== 'string') return;
+  const win = mediaWindows.get(record.owner);
+  if (win && !win.isDestroyed()) win.webContents.send('media-popup:status', value.slice(0, 200));
+});
+
+ipcMain.handle('media-popup:state', (event) => {
+  const owner = mediaOwnerForSender(event.sender);
+  const tab = owner && activeTab(owner);
+  return {
+    media: settings.musicPopupEnabled && tab?.mediaInfo?.hasMedia ? tab.mediaInfo : null,
+    musicPopupEnabled: settings.musicPopupEnabled,
+    language: settings.language,
+  };
+});
+
+ipcMain.handle('media-popup:control', async (event, action, payload) => {
+  const owner = mediaOwnerForSender(event.sender);
+  const tab = owner && activeTab(owner);
+  if (!owner || !settings.musicPopupEnabled || !tab?.view
+      || !['toggle', 'previous', 'next', 'picture-in-picture', 'play-track'].includes(action)) {
+    return { ok: false, error: 'Media controls are not available for this tab.' };
+  }
+  if (action === 'play-track') {
+    let trackURL;
+    try {
+      trackURL = new URL(payload?.url);
+      if (new URL(tab.url).hostname !== 'open.spotify.com'
+        || trackURL.protocol !== 'https:' || trackURL.hostname !== 'open.spotify.com'
+        || !/^\/track\/[a-zA-Z0-9]+\/?$/.test(trackURL.pathname)
+        || !tab.mediaInfo?.playlist?.some((item) => item.url === trackURL.href)) {
+        throw new Error('That Spotify track is not in the active playlist.');
+      }
+    } catch (error) {
+      return { ok: false, error: error.message || 'Choose a supported Spotify playlist track.' };
+    }
+    const script = `(() => { const target = ${JSON.stringify(trackURL.href)}; const link = [...document.querySelectorAll('a[href]')].find((item) => item.href === target); if (!link) throw new Error('The track is no longer visible on this page.'); link.click(); return true; })()`;
+    try {
+      await tab.view.webContents.executeJavaScript(script, true);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message || 'Could not select that Spotify track.' };
+    }
+  }
+  if (action === 'picture-in-picture' && !tab.mediaInfo?.hasVideo) {
+    return { ok: false, error: 'This tab has no video available for picture-in-picture.' };
+  }
+  const command = action === 'toggle'
+    ? `(() => { const items = [...document.querySelectorAll('audio,video')]; const media = items.find((item) => !item.paused && !item.ended) || items[0]; if (!media) throw new Error('No media element is available.'); return media.paused || media.ended ? media.play() : (media.pause(), true); })()`
+    : action === 'picture-in-picture'
+      ? `(async () => { const video = [...document.querySelectorAll('video')].find((item) => !item.paused && !item.ended) || document.querySelector('video'); if (!video || !document.pictureInPictureEnabled) throw new Error('Picture-in-picture is not available for this page.'); if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); return true; })()`
+      : `(() => { const forward = ${action === 'next'}; const pattern = forward ? /skip.?forward|next track|next song/i : /skip.?back|previous track|previous song/i; const control = [...document.querySelectorAll('button,[role="button"]')].find((button) => pattern.test([button.getAttribute('aria-label'), button.getAttribute('title'), button.getAttribute('data-testid')].filter(Boolean).join(' '))); if (control) { control.click(); return true; } const media = [...document.querySelectorAll('audio,video')].find((item) => !item.paused && !item.ended) || document.querySelector('audio,video'); if (!media) throw new Error('No media element is available.'); media.currentTime = forward ? media.duration : 0; return true; })()`;
+  try {
+    const success = await tab.view.webContents.executeJavaScript(command, true);
+    if (success === false) return { ok: false, error: 'The page did not accept the media command.' };
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message || 'The page rejected the media command.' };
+  }
+});
+
+ipcMain.handle('media-popup:visualizer', (event, enabled) => {
+  const owner = mediaOwnerForSender(event.sender);
+  const tab = owner && activeTab(owner);
+  if (!owner || !settings.musicPopupEnabled || typeof enabled !== 'boolean' || !tab?.view
+      || (enabled && !tab.mediaInfo?.playing)) {
+    return { ok: false, error: 'Soundwave controls are not available for this tab.' };
+  }
+  tab.mediaVisualizerEnabled = enabled;
+  tab.view.webContents.send('page-media:visualizer', enabled);
+  return { ok: true };
+});
+
 // ---------- IPC from the toolbar UI ----------
 ipcMain.on('browser:trusted-click', (event, clickedURL) => {
   const isBrowserTab = [...windows].some((browserWindow) => (
@@ -4522,6 +4898,7 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'extensions:menu': showExtensionsMenu(w, p.x, p.y); break;
     case 'extensions:store': openExtensionStore(w); break;
     case 'open-downloads': openDownloads(w); break;
+    case 'open-media': openMediaPopup(w); break;
     case 'download:cancel':
     case 'download:open':
     case 'download:show':

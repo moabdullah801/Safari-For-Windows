@@ -4,7 +4,9 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 
 ## What's included
 
-- **Wumbu start page:** persistent favorites you can add or remove, a search box, and a tool to open up to 10 website addresses at once (one per line). Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
+- **Wumbu start page:** persistent favorites you can add or remove, local-history suggestions below the search box, optional BBC News and Google Trends feeds, and a tool to open up to 10 website addresses at once (one per line). Feeds are off by default and enabled separately in Settings; when enabled, the feed providers see your network address, but Wumbu does not send them your queries or page contents.
+- **Music player:** optionally show a toolbar popup with the active tab's media-session metadata and basic playback controls. Soundwave analysis is user-started, local-only, and available only for pages whose active media element supports audio capture. Picture-in-picture is available for supported video tabs.
+- **Interface language:** English is built in. Spanish and French packs are downloaded on demand from the Wumbu GitHub repository and cached locally; only the selected pack is requested. GitHub receives your network address during the download. The current packs translate the main settings navigation, Start Page, toolbar labels, and media popup; other app text may remain English.
 - **Game controls:** game sites can capture the mouse after a user gesture; press Escape to release it.
 - **Theme customization:** choose a Start Page background preset, custom color, or local wallpaper; adjust wallpaper display width, height, and zoom without changing the original file; enable Prism Warp Liquid Glass for both the toolbar and Start Page, then adjust its transparency and distortion; show or hide optional toolbar buttons.
 - **Connection failures:** when a website cannot load, Wumbu offers a retry and an offline game while you wait.
@@ -68,6 +70,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 | `main.js` | Windows, tabs, tab groups, privacy filters, menus |
 | `profile-store.js` | Profile registry, isolated profile paths, and encrypted backup envelope |
 | `bookmark-import.js` | Validates and parses browser-exported HTML bookmarks |
+| `locale-manager.js` | Downloads and validates the selected language pack |
 | `password-utils.js` | Cryptographically generated passwords |
 | `preload.js` | Safe bridge between the toolbar and the main process |
 | `login-preload.js` | Detects focused login fields and sends coordinates only to the main process |

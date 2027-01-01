@@ -8,6 +8,7 @@
   const optionalToolbarButtons = {
     shield: 'shield',
     downloads: 'downloads-button',
+    media: 'media-button',
     extensions: 'extensions',
     print: 'print',
     bookmark: 'bookmark',
@@ -33,11 +34,14 @@
     visibleToolbarButtons: Object.keys(optionalToolbarButtons),
     downloads: [],
     workspaces: [],
+    musicPopupEnabled: false,
   };
   let editingGroup = false; // don't rebuild the tab strip while a group is being renamed
   let draggingTabId = null;
+  let appliedLanguage = '';
 
   const send = (name, payload) => window.browser.send(name, payload);
+  const translate = (key, fallback) => window.WumbuLocalization.translate(key, fallback);
 
   function applyUiCustomization(ui) {
     const root = document.documentElement;
@@ -62,6 +66,15 @@
 
   window.browser.onState((next) => {
     state = next;
+    if (next.language && next.language !== appliedLanguage) {
+      appliedLanguage = next.language;
+      window.browser.settings.getLocale().then((result) => {
+        if (!result.ok || !result.pack) throw new Error(result.error || 'The language pack is unavailable.');
+        window.WumbuLocalization.apply(result.pack.messages, result.pack.language);
+      }).catch((error) => {
+        console.error('Could not apply the toolbar language:', error);
+      });
+    }
     applyUiCustomization(state);
     render();
   });
@@ -258,7 +271,7 @@
         : 'Content blocker is off. Click to turn on.';
     $('shield-count').textContent = state.requestsBlocked;
     $('bookmark').classList.toggle('bookmarked', state.isBookmarked);
-    $('bookmark').title = state.isBookmarked ? 'Remove bookmark' : 'Bookmark this page';
+    $('bookmark').title = state.isBookmarked ? translate('removeBookmark', 'Remove bookmark') : translate('bookmarkPage', 'Bookmark this page');
 
     if (document.activeElement !== address) address.value = shortUrl(state.url);
     renderTabs();
@@ -277,7 +290,8 @@
     badge.textContent = flagged ? '!' : (pending > 9 ? '9+' : String(pending));
     $('downloads-button').classList.toggle('has-downloads', badgeCount > 0);
     $('downloads-button').classList.toggle('has-flagged-download', flagged > 0);
-    $('downloads-button').title = flagged ? `${flagged} download${flagged === 1 ? '' : 's'} flagged for review` : 'Downloads';
+    $('downloads-button').title = flagged ? `${flagged} download${flagged === 1 ? '' : 's'} flagged for review` : translate('downloads', 'Downloads');
+    $('media-button').hidden = !state.musicPopupEnabled;
   }
 
   function renderTabs() {
@@ -583,6 +597,7 @@
     closeSplitDialog();
   });
   $('downloads-button').addEventListener('click', () => send('open-downloads'));
+  $('media-button').addEventListener('click', () => send('open-media'));
   $('group-tab').addEventListener('click', () => send('group:new-active'));
   $('settings').addEventListener('click', () => send('open-settings'));
   $('extensions').addEventListener('click', (event) => {

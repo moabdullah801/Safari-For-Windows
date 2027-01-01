@@ -19,31 +19,44 @@
     </header>
 
     <section class="welcome" aria-labelledby="welcome-title">
-      <p class="eyebrow">A fresh page</p>
-      <h1 id="welcome-title">Where to?</h1>
+      <p class="eyebrow" data-i18n="startPageEyebrow">A fresh page</p>
+      <h1 id="welcome-title" data-i18n="whereTo">Where to?</h1>
       <div id="search-area" class="search-area">
         <form id="search-form" class="search" method="get">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-          <input id="search" name="q" type="search" placeholder="Search the web" autofocus autocomplete="off" aria-label="Search the web" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false">
-          <button id="lucky-search" class="lucky-search" type="button">I'm Feeling Lucky</button>
+          <input id="search" name="q" type="search" placeholder="Search the web" data-i18n-placeholder="searchTheWeb" autofocus autocomplete="off" aria-label="Search the web" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false">
+          <button id="lucky-search" class="lucky-search" type="button" data-i18n="imFeelingLucky">I'm Feeling Lucky</button>
           <span id="engine-label" class="engine-label">Google</span>
         </form>
         <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Suggestions from browsing history" hidden></div>
       </div>
-      <p class="search-suggestions-note">Search suggestions are based on your local browsing history.</p>
+      <p class="search-suggestions-note" data-i18n="searchSuggestionNote">Search suggestions are based on your local browsing history.</p>
       <p id="search-suggestion-status" class="search-suggestion-status" role="status" hidden></p>
-      <button id="open-multiple-tabs" class="batch-tabs-trigger" type="button">Open multiple tabs</button>
+      <button id="open-multiple-tabs" class="batch-tabs-trigger" type="button" data-i18n="openMultipleTabs">Open multiple tabs</button>
       <div id="pinned-extensions" class="pinned-extensions" aria-label="Pinned extensions" hidden></div>
       <p id="pinned-extension-status" class="pinned-extension-status" role="status" hidden></p>
     </section>
 
     <section class="favorites" aria-labelledby="favorites-title">
       <div class="section-heading">
-        <h2 id="favorites-title">Favorites</h2>
-        <button id="favorite-add" class="favorite-add" type="button">Add Favorite</button>
+        <h2 id="favorites-title" data-i18n="favorites">Favorites</h2>
+        <button id="favorite-add" class="favorite-add" type="button" data-i18n="addFavorite">Add Favorite</button>
       </div>
       <div id="favorite-grid" class="favorite-grid" aria-live="polite"></div>
       <p id="favorite-status" class="favorite-status" role="status" hidden></p>
+    </section>
+
+    <section id="startpage-content" class="startpage-content" aria-label="News and popular searches" hidden>
+      <div id="startpage-news" class="startpage-feed" hidden>
+        <div class="section-heading"><h2 data-i18n="worldNews">World news</h2><a href="https://www.bbc.com/news" target="_blank" rel="noopener noreferrer">BBC News</a></div>
+        <p id="startpage-news-status" class="feed-status" role="status"></p>
+        <div id="startpage-news-items" class="news-items"></div>
+      </div>
+      <div id="startpage-trends" class="startpage-feed" hidden>
+        <div class="section-heading"><h2 data-i18n="popularSearches">Popular searches</h2><a href="https://trends.google.com/trending" target="_blank" rel="noopener noreferrer">Google Trends</a></div>
+        <p id="startpage-trends-status" class="feed-status" role="status"></p>
+        <div id="startpage-trends-items" class="trends-items"></div>
+      </div>
     </section>
 
     <footer class="start-footer">
@@ -79,6 +92,7 @@
     </form>
   </dialog>
   <script src="ui-theme-colors.js"></script>
+  <script src="localization.js"></script>
   <script src="start.js"></script>
 </body>
 </html>

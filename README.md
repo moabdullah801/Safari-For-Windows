@@ -8,7 +8,9 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 
 - **Everyday browsing** – Tabs with open-tab search, named workspaces, tab groups, split screen, bookmarks, HTML bookmark import from Chrome/Edge/Firefox, Favorites, Reading List, history, download controls, and a Start Page tool for opening multiple addresses at once.
 - **Search** – Choose Google, DuckDuckGo, Bing, Brave Search, Yahoo Search, Ecosia, or Startpage. Start Page suggestions use local browsing history; “I'm Feeling Lucky” works with Google and DuckDuckGo.
-- **Start Page** – Custom backgrounds, pinned extension shortcuts, and editable Favorites.
+- **Start Page** – Custom backgrounds, pinned extension shortcuts, editable Favorites, local-history suggestions below the search bar, and optional BBC News headlines and Google Trends searches. Feeds are off by default and load only when enabled in Settings.
+- **Language** – English is built in; Spanish and French packs are downloaded only when selected. GitHub receives your network address for a pack download.
+- **Media** – Optional active-tab playback controls, Spotify track selection from links on the current page, local audio-level visualization when the page exposes a capturable media stream, and Chromium picture-in-picture for video.
 - **Accessibility** – Optional Simple Mode enlarges browser controls and Start Page text; it does not filter website content.
 - **Privacy controls** – Built-in ad/tracker host blocking, unsolicited popup blocking, per-site ad-block exceptions, recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
 - **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, optional Chromium DevTools and page source commands, and a text-only Reader Mode with adjustable type size and printing.

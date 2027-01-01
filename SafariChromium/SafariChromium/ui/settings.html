@@ -10,24 +10,24 @@
 <body>
   <header class="settings-header">
     <img src="../assets/wumbu-mark.svg" alt="">
-    <div><p class="eyebrow">Wumbu</p><h1>Settings</h1></div>
+    <div><p class="eyebrow">Wumbu</p><h1 data-i18n="settingsTitle">Settings</h1></div>
   </header>
 
   <nav class="settings-tabs" role="tablist" aria-label="Settings categories">
-    <button class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="theme">Theme</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="site">Site Settings</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="profiles">Profiles</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="startup">Startup</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="history">History</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="performance">Performance</button>
-    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="advanced">Advanced</button>
+    <button class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="general" data-i18n="general">General</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="theme" data-i18n="theme">Theme</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="site" data-i18n="siteSettings">Site Settings</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="profiles" data-i18n="profiles">Profiles</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="startup" data-i18n="startup">Startup</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="history" data-i18n="history">History</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="performance" data-i18n="performance">Performance</button>
+    <button class="settings-tab" role="tab" aria-selected="false" data-settings-tab="advanced" data-i18n="advanced">Advanced</button>
   </nav>
 
   <main>
     <section class="settings-section" data-settings-panel="general">
-      <h2>Accessibility</h2>
-      <label class="toggle-row"><span><strong>Simple Mode</strong><small>Use larger browser controls and Start Page text. This does not filter website content or replace parental controls.</small></span><input type="checkbox" data-setting="simpleMode"></label>
+      <h2 data-i18n="accessibility">Accessibility</h2>
+      <label class="toggle-row"><span><strong data-i18n="simpleMode">Simple Mode</strong><small>Use larger browser controls and Start Page text. This does not filter website content or replace parental controls.</small></span><input type="checkbox" data-setting="simpleMode"></label>
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>
@@ -97,6 +97,21 @@
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2 data-i18n="startPageContent">Start Page content</h2>
+      <p class="section-note">Optional feeds load only when enabled. BBC News and Google Trends receive your network address when Wumbu requests their public feeds; your searches and page contents are not sent.</p>
+      <label class="toggle-row"><span><strong data-i18n="showWorldNews">Show world news</strong><small>Load public headlines from BBC News when a Start Page opens</small></span><input type="checkbox" data-setting="startPageNewsEnabled"></label>
+      <label class="toggle-row"><span><strong data-i18n="showPopularSearches">Show popular searches</strong><small>Load Google Trends for the selected region when a Start Page opens</small></span><input type="checkbox" data-setting="startPageTrendsEnabled"></label>
+      <label class="select-row" for="start-page-trend-region"><span data-i18n="trendsRegion">Trends region</span>
+        <select id="start-page-trend-region" data-setting="startPageTrendRegion">
+          <option value="AU">Australia</option>
+          <option value="CA">Canada</option>
+          <option value="GB">United Kingdom</option>
+          <option value="US">United States</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="theme" hidden>
       <h2>Toolbar appearance</h2>
       <label class="toggle-row"><span><strong>Prism Warp Liquid Glass</strong><small>Use the refractive glass effect on the toolbar, tab strip, and Start Page</small></span><input type="checkbox" data-setting="liquidGlass"></label>
       <label class="range-row" for="glass-transparency"><span>Glass transparency <output id="glass-transparency-value">35%</output></span>
@@ -138,6 +153,24 @@
           <option value="startpage">Startpage</option>
         </select>
       </label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="general">
+      <h2 data-i18n="language">Language</h2>
+      <label class="select-row" for="interface-language"><span>Wumbu interface</span>
+        <select id="interface-language" data-setting="language">
+          <option value="en">English</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
+      <p class="section-note">Only the language you select is downloaded. Language packs contain interface text only; website content is not translated or sent anywhere.</p>
+    </section>
+
+    <section class="settings-section" data-settings-panel="general">
+      <h2 data-i18n="musicPlayer">Music player</h2>
+      <p class="section-note">The popup shows media metadata from the active tab. Soundwave analysis, when enabled in the popup, stays local and reads the active media stream only.</p>
+      <label class="toggle-row"><span><strong data-i18n="showMusicPlayer">Show music player button</strong><small>Enable the popup and playback controls in the toolbar</small></span><input type="checkbox" data-setting="musicPopupEnabled"></label>
     </section>
 
     <section class="settings-section" data-settings-panel="general">
@@ -370,6 +403,7 @@
     <button id="save-settings" class="primary-button" type="button" disabled>Save settings</button>
   </footer>
   <script src="ui-theme-colors.js"></script>
+  <script src="localization.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>
