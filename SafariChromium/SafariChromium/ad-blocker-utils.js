@@ -23,9 +23,15 @@ function isMatchingLinkClick(targetUrl, click, now = Date.now(), maxAge = 1500) 
   }
 }
 
-function shouldBlockPopup({ enabled, hostBlocked, hasMatchingLinkClick, siteAllowsAds }) {
-  if (!enabled || siteAllowsAds) return false;
-  return hostBlocked || !hasMatchingLinkClick;
+function shouldBlockPopup({
+  enabled,
+  hostBlocked,
+  hasMatchingLinkClick,
+  siteAllowsAds,
+  popupsAllowed = true,
+}) {
+  if (!hasMatchingLinkClick && !popupsAllowed) return true;
+  return enabled && hostBlocked && !siteAllowsAds;
 }
 
 module.exports = {

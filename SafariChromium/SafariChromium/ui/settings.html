@@ -202,7 +202,8 @@
 
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Website permissions</h2>
-      <p class="section-note">These permissions apply to all websites. Websites can still ask before using them; turn on only what you want to allow.</p>
+      <p class="section-note">These permissions apply to all websites unless a site-specific rule overrides them. Pop-ups are allowed by default and open as tabs; the ad blocker can still block listed ad and tracker destinations.</p>
+      <label class="toggle-row"><span><strong>Pop-ups</strong><small>Allow unsolicited pop-ups by default; pop-ups open as tabs</small></span><input type="checkbox" data-setting="popupsEnabled"></label>
       <label class="toggle-row"><span><strong>Notifications</strong><small>Allow websites to show notifications</small></span><input type="checkbox" data-setting="notificationsEnabled"></label>
       <label class="toggle-row"><span><strong>Location</strong><small>Allow websites to access this device's location</small></span><input type="checkbox" data-setting="locationEnabled"></label>
       <label class="toggle-row"><span><strong>Camera</strong><small>Allow websites to use the camera</small></span><input type="checkbox" data-setting="cameraEnabled"></label>
@@ -211,7 +212,7 @@
 
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Per-site permission overrides</h2>
-      <p class="section-note">Set explicit rules for a site origin. Unset permissions use the global switches above. You can also allow ads and trackers on a site if blocking breaks it. Simple HTTP/HTTPS origins only.</p>
+      <p class="section-note">Set explicit rules for a site origin. Unset permissions use the global switches above. Pop-up rules apply to unsolicited pop-ups; known ad/tracker destinations remain subject to the ad blocker. You can also allow ads and trackers on a site if blocking breaks it. Simple HTTP/HTTPS origins only.</p>
       <form id="site-permission-form" class="site-permission-form">
         <input id="site-permission-origin" type="url" placeholder="https://example.com" aria-label="Website origin" required>
         <div class="site-permission-controls">
@@ -220,6 +221,7 @@
           <label>Camera<select data-site-permission="camera"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
           <label>Microphone<select data-site-permission="microphone"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
           <label>Ads and trackers<select data-site-permission="adBlock"><option value="default">Use global</option><option value="allow">Allow on this site</option></select></label>
+          <label>Pop-ups<select data-site-permission="popups"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
         </div>
         <button class="secondary-button" type="submit">Save site rules</button>
       </form>
@@ -240,7 +242,7 @@
     <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Privacy</h2>
       <label class="toggle-row"><span><strong>JavaScript</strong><small>Disable scripts in every tab</small></span><input type="checkbox" data-setting="javascriptEnabled"></label>
-      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block listed ad, tracking, and malware domains and unsolicited popups</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
+      <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block listed ad, tracking, and malware domains, including pop-ups from those domains</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
       <label class="toggle-row"><span><strong>Allow cookies</strong><small>Some sites require cookies to sign in or remember preferences</small></span><input type="checkbox" data-setting="cookiesEnabled"></label>
       <label class="toggle-row"><span><strong>Send Do Not Track and Global Privacy Control</strong><small>Ask websites not to track this browser</small></span><input type="checkbox" data-setting="sendPrivacyHeaders"></label>
       <div class="data-actions">

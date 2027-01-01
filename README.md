@@ -3,7 +3,7 @@
 **A privacy-focused browser for Windows and Linux, powered by Chromium and Electron.**
 
 Wumbu provides a modern browsing experience with its own branding and interface, while using Chromium for web compatibility and performance.
-See the [v1.0.7 changelog](./CHANGELOG.md) for this release's highlights.
+See the [v1.0.8 changelog](./CHANGELOG.md) for this release's highlights.
 
 ## ✨ Features
 
@@ -13,7 +13,7 @@ See the [v1.0.7 changelog](./CHANGELOG.md) for this release's highlights.
 - **Language** – English is built in; Spanish and French packs are downloaded only when selected. After restarting Wumbu, websites receive the selected language in request headers and `navigator.language`.
 - **Media** – Optional active-tab playback controls, Spotify track selection from links on the current page, local audio-level visualization when the page exposes a capturable media stream, and Chromium picture-in-picture for video.
 - **Accessibility** – Optional Simple Mode enlarges browser controls and Start Page text; it does not filter website content.
-- **Privacy controls** – Built-in ad/tracker host blocking, unsolicited popup blocking, per-site ad-block exceptions, recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
+- **Privacy controls** – Built-in ad/tracker host blocking, pop-ups allowed by default with global and per-site controls, per-site ad-block exceptions, recent blocked-request summaries, and per-site stored-data clearing.
 - **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, optional Chromium DevTools and page source commands, and a text-only Reader Mode with adjustable type size and printing.
 - **Opt-in AI Assistant** – Name your assistant and paste an OpenAI or Anthropic API key; Wumbu detects the provider, chooses a default model, and includes an in-app setup tutorial. The key is encrypted locally with OS-backed storage. Page text is only read after you choose to share it and is sent only with a message you explicitly submit.
 - **Experimental Widevine** – Opt in under Settings → Advanced to enable Castlabs ECS and the Google CDM component updater. Current ECS 46 alpha integration targets UAT/development; production VMP signing and streaming-service support are not guaranteed.

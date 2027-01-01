@@ -33,7 +33,8 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 - **Password vault:** add passwords manually or import a Chrome/Edge CSV export. Entries are encrypted with Electron safeStorage. Wumbu can ask to save or update credentials after a submitted sign-in form; autofill remains user-initiated. Generate a strong password from a focused password field's menu.
 - **Passkeys:** supported HTTPS sites can use Chromium WebAuthn with Windows Hello or a security key. Passkeys are created and managed by the site and Windows credential provider, not stored in the browser vault.
 - **Privacy:**
-  - Wumbu Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list, blocks unsolicited popups, and records blocked requests without storing full URLs. Rebuild the host list with `node tools/build-blocklist.js`.
+  - Wumbu Ad Blocker blocks listed ad, tracker, and malware hosts using a generated host list, including pop-ups targeting those hosts when blocking is enabled. Rebuild the host list with `node tools/build-blocklist.js`.
+  - Pop-ups are allowed by default and open as tabs. Control the global default in Settings → Website permissions, or allow/block unsolicited pop-ups for an exact site origin. Known ad/tracker destinations remain subject to the host blocker.
   - Allow ads and trackers for a specific site in Settings → Privacy → Per-site permission overrides if a site breaks; this exception only affects requests initiated by that exact origin.
   - GitHub and Codespaces service domains are excluded from the host blocker so Codespaces workspaces and their connections can load.
   - Sends Do Not Track and Global Privacy Control headers.
@@ -84,7 +85,7 @@ Electron includes a full Chromium engine, so you get Chromium's rendering and Ja
 
 ## Wumbu Ad Blocker
 
-Wumbu includes its own host-level ad, tracker, and malware blocker. It blocks listed ad hosts in third-party requests, click-through redirects, and popups while allowing direct address-bar navigation. Toggle it in Advanced settings or with the toolbar shield. Path-specific rules and cosmetic hiding are outside this built-in blocker's scope.
+Wumbu includes its own host-level ad, tracker, and malware blocker. It blocks listed ad hosts in third-party requests, click-through redirects, and pop-ups while allowing direct address-bar navigation. Pop-ups are otherwise allowed by default and open as tabs; the global default and per-site overrides are in Settings → Website permissions. Toggle host blocking in Advanced settings or with the toolbar shield. Path-specific rules and cosmetic hiding are outside this built-in blocker's scope.
 
 Manifest V2 extensions that use `chrome.webRequest` can be tried by enabling **Extension request-blocking compatibility** in Advanced settings and restarting. That mode disables Wumbu's host blocker, cookie filtering, and DNT/GPC header controls in regular windows so extension request listeners can run. Manifest V3 `declarativeNetRequest` blockers are not supported.
 

@@ -24,12 +24,21 @@ test('only treats a popup as user initiated when it matches a recent clicked lin
   assert.equal(isMatchingLinkClick('invalid', click, 1200), false);
 });
 
-test('popup blocking stops unsolicited and listed popups but permits a popup matching a clicked link', () => {
+test('popups are allowed by default unless their destination is blocked', () => {
   assert.equal(shouldBlockPopup({
     enabled: true, hostBlocked: false, hasMatchingLinkClick: false, siteAllowsAds: false,
+  }), false);
+  assert.equal(shouldBlockPopup({
+    enabled: true, hostBlocked: true, hasMatchingLinkClick: false, siteAllowsAds: false,
+  }), true);
+});
+
+test('popup preferences can block unsolicited popups while preserving clicked links', () => {
+  assert.equal(shouldBlockPopup({
+    enabled: true, hostBlocked: false, hasMatchingLinkClick: false, siteAllowsAds: false, popupsAllowed: false,
   }), true);
   assert.equal(shouldBlockPopup({
-    enabled: true, hostBlocked: false, hasMatchingLinkClick: true, siteAllowsAds: false,
+    enabled: true, hostBlocked: false, hasMatchingLinkClick: true, siteAllowsAds: false, popupsAllowed: false,
   }), false);
   assert.equal(shouldBlockPopup({
     enabled: true, hostBlocked: true, hasMatchingLinkClick: true, siteAllowsAds: false,
@@ -39,5 +48,8 @@ test('popup blocking stops unsolicited and listed popups but permits a popup mat
   }), false);
   assert.equal(shouldBlockPopup({
     enabled: false, hostBlocked: true, hasMatchingLinkClick: false, siteAllowsAds: false,
+  }), false);
+  assert.equal(shouldBlockPopup({
+    enabled: true, hostBlocked: true, hasMatchingLinkClick: false, siteAllowsAds: true,
   }), false);
 });

@@ -108,9 +108,16 @@
         camera: 'Camera',
         microphone: 'Microphone',
         adBlock: 'Ads and trackers',
+        popups: 'Pop-ups',
       };
       summary.textContent = Object.entries(rules)
-        .map(([permission, value]) => `${permissionNames[permission] || permission}: ${permission === 'adBlock' ? 'allowed' : value}`)
+        .map(([permission, value]) => {
+          const label = permissionNames[permission] || permission;
+          const state = permission === 'adBlock' || (permission === 'popups' && value === 'allow')
+            ? 'allowed'
+            : permission === 'popups' ? 'blocked' : value;
+          return `${label}: ${state}`;
+        })
         .join(' · ');
       details.append(title, summary);
       const remove = document.createElement('button');

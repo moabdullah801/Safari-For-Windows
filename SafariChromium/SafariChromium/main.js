@@ -150,6 +150,7 @@ const SETTINGS_DEFAULTS = {
   glassDistortion: 50,
   visibleToolbarButtons: DEFAULT_TOOLBAR_BUTTONS,
   searchEngine: 'google',
+  popupsEnabled: true,
   sitePermissions: {},
   startupTabs: [],
   sessionRestorePromptEnabled: true,
@@ -318,7 +319,7 @@ if (typeof settings.startPageBackgroundColor !== 'string' || !/^#[\da-f]{6}$/i.t
   settings.startPageBackgroundColor = SETTINGS_DEFAULTS.startPageBackgroundColor;
 }
 if (typeof settings.startPageBackgroundImage !== 'string') settings.startPageBackgroundImage = '';
-for (const key of ['startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled']) {
+for (const key of ['startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled', 'popupsEnabled']) {
   if (typeof settings[key] !== 'boolean') settings[key] = SETTINGS_DEFAULTS[key];
 }
 if (!START_PAGE_TREND_REGIONS.has(settings.startPageTrendRegion)) {
@@ -530,7 +531,7 @@ function normalizeSitePermissions(value) {
   for (const [origin, rules] of Object.entries(value).slice(0, 100)) {
     if (normalizePermissionOrigin(origin) !== origin || !rules || typeof rules !== 'object' || Array.isArray(rules)) continue;
     const normalizedRules = {};
-    for (const key of ['notifications', 'geolocation', 'camera', 'microphone']) {
+    for (const key of ['notifications', 'geolocation', 'camera', 'microphone', 'popups']) {
       if (rules[key] === 'allow' || rules[key] === 'block') normalizedRules[key] = rules[key];
     }
     if (rules.adBlock === 'allow') normalizedRules.adBlock = 'allow';
@@ -540,7 +541,7 @@ function normalizeSitePermissions(value) {
 }
 
 function validSitePermissions(value) {
-  const allowedKeys = new Set(['notifications', 'geolocation', 'camera', 'microphone', 'adBlock']);
+  const allowedKeys = new Set(['notifications', 'geolocation', 'camera', 'microphone', 'adBlock', 'popups']);
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 100) return false;
   return Object.entries(value).every(([origin, rules]) => (
     normalizePermissionOrigin(origin) === origin
@@ -1529,12 +1530,16 @@ function attachTabView(w, tab) {
       try { blockedHost = hostListed(new URL(target).hostname); } catch (_) { /* invalid target */ }
       const origin = normalizePermissionOrigin(tab.url);
       const siteAllowsAds = !!origin && settings.sitePermissions[origin]?.adBlock === 'allow';
+      const popupRule = origin ? settings.sitePermissions[origin]?.popups : undefined;
+      const popupsAllowed = popupRule === 'allow'
+        || (popupRule !== 'block' && settings.popupsEnabled === true);
       const lastClick = trustedClickTargets.get(wc);
       const blocked = shouldBlockPopup({
         enabled: blockingEnabled,
         hostBlocked: blockedHost,
         hasMatchingLinkClick: isMatchingLinkClick(target, lastClick),
         siteAllowsAds,
+        popupsAllowed,
       });
       if (blocked) {
         recordBlockedRequest(tab.ses, {
@@ -4300,7 +4305,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled', 'simpleMode', 'startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled', 'simpleMode', 'startPageNewsEnabled', 'startPageTrendsEnabled', 'musicPopupEnabled', 'popupsEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;

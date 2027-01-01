@@ -1,5 +1,22 @@
 # Changelog
 
+## Wumbu v1.0.8 — Site Permissions & Language
+
+### Pop-up permissions
+
+- Pop-ups are allowed by default and open as tabs, with a global switch and per-site allow/block rules.
+- The ad blocker continues to block pop-ups targeting listed ad and tracker hosts when enabled.
+
+### Language and Start Page
+
+- Websites use the selected English, Spanish, or French locale in request headers and `navigator.language` after restarting Wumbu.
+- BBC News and Google Trends are enabled by default for new and existing profiles, and remain independently configurable.
+
+### Fixes
+
+- Fixed a Windows startup crash caused by reading electron-builder metadata that is not present in the packaged app.
+- Set the Windows AppUserModelID before app readiness to improve taskbar icon association.
+
 ## Wumbu v1.0.7 — Personalize, Play & Discover
 
 This release groups the unreleased improvements since v1.0.6.
