@@ -36,9 +36,10 @@ elements and may interfere with their appearance or usability.
 
 ## Add custom Start Page HTML
 
-The **Custom Start Page HTML** editor adds markup to the Start Page. It supports
-regular HTML, including scripts, links, forms, images, media, and embedded
-content. For example:
+The **Custom Start Page HTML** editor replaces the built-in Start Page with
+your HTML when it is non-empty; it uses the full page area. It supports regular
+HTML, including scripts, links, forms, images, media, and embedded content.
+Clear the editor to restore Wumbu's default Start Page. For example:
 
 ```html
 <section class="welcome-card">
@@ -75,6 +76,11 @@ document.querySelector('.welcome-card')?.addEventListener('click', () => {
   console.log('Welcome to your customized Start Page!');
 });
 ```
+
+JavaScript only adds behavior; it does not create the elements it targets. For
+example, the code above needs matching HTML elements with the `welcome-card`
+class. If a selector does not match an element in your custom HTML, that code
+will have no visible effect.
 
 External resources and scripts may connect to third-party services. Custom code
 runs with the Start Page's access to its browser UI and exposed Start Page

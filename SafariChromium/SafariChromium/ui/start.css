@@ -352,7 +352,7 @@ body.simple-mode .favorite-card { min-height: 132px; }
 .favorite-error[hidden] { display: none; }
 .favorite-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .start-footer { margin-top: auto; padding-top: 36px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }
-.custom-ui-html { width: min(680px, calc(100% - 32px)); max-height: 28vh; overflow: auto; margin: 18px auto 28px; color: var(--ink); }
+.custom-ui-html { position: relative; z-index: 2; width: 100%; min-height: 100vh; color: var(--ink); }
 .custom-ui-html[hidden] { display: none; }
 .footer-mark img { width: 20px; height: 20px; opacity: 0.7; }
 

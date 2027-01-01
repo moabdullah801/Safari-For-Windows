@@ -1,5 +1,11 @@
 # Changelog
 
+## Wumbu v1.0.11 — Full-Page Custom Start
+
+- Custom Start Page HTML now uses the full page area and replaces the built-in page while non-empty.
+- Clearing custom HTML restores Wumbu’s default Start Page.
+- Clarified that custom JavaScript needs matching HTML elements for its selectors.
+
 ## Wumbu v1.0.10 — Customization Unlocked
 
 ### Advanced UI customization

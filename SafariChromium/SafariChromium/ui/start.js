@@ -52,8 +52,10 @@
     document.head.append(style);
 
     const customContent = document.getElementById('custom-ui-html');
+    const defaultContent = document.querySelector('.start-page');
     customContent.innerHTML = result.customUiHtml;
     customContent.hidden = !result.customUiHtml;
+    defaultContent.hidden = Boolean(result.customUiHtml);
     activateCustomScripts(customContent);
 
     if (result.customUiJs) {
