@@ -175,26 +175,39 @@
 
     <section class="settings-section" data-settings-panel="general">
       <h2>AI Assistant</h2>
-      <p class="section-note">Give your assistant a name and paste an OpenAI or Anthropic API key. Wumbu detects the provider from the key and selects a default model. Keys are encrypted with your operating-system keychain and excluded from profile backups and sync.</p>
+      <p class="section-note">Choose OpenAI, Anthropic, Google Gemini, Mistral, Groq, DeepSeek, or a local Ollama model. Cloud providers require their own API key; Ollama runs on this device and does not need a key. Cloud keys are encrypted with your operating-system keychain and excluded from profile backups and sync.</p>
       <label class="toggle-row"><span><strong>Enable AI Assistant</strong><small>Show the toolbar button and allow provider requests</small></span><input type="checkbox" data-setting="aiAssistantEnabled"></label>
       <details class="ai-guide" open>
         <summary>AI setup tutorial</summary>
         <ol>
-          <li>Create an API key in your OpenAI or Anthropic account. API use may require billing with that provider.</li>
-          <li>Give your assistant a short name, then paste the key below. Keys starting with <code>sk-ant-</code> are recognized as Anthropic; supported <code>sk-</code> keys are recognized as OpenAI.</li>
+          <li>Choose a cloud provider and enter an API key from that provider. Requests go directly to that provider and may require billing.</li>
+          <li>For keyless local AI, install Ollama from <code>https://ollama.com/download</code>, run <code>ollama run gemma4</code>, and choose <strong>Ollama (local)</strong>. Local chat requests go to Ollama on this device.</li>
+          <li>Give your assistant a short name. The model field can be left blank to use Wumbu's recommended model; for Ollama, enter the name of a model installed locally if it is not <code>gemma4</code>.</li>
           <li>Select <strong>Save AI assistant</strong>, then turn on <strong>Enable AI Assistant</strong> and save Settings.</li>
           <li>Open the AI button to chat. Page contents stay on your device unless you choose <strong>Share current page</strong> and include it in a message.</li>
         </ol>
-        <p>Wumbu never displays or syncs your saved key. Provider requests go directly to the detected provider and may incur charges.</p>
+        <p>Wumbu never displays or syncs cloud API keys. Wumbu sends Ollama prompts to the local server; Ollama may still use the network to download models or when its cloud features are enabled.</p>
       </details>
       <form id="ai-config-form" class="ai-config-form">
         <label for="ai-agent-name">Assistant name</label>
         <input id="ai-agent-name" type="text" maxlength="40" placeholder="For example, Study Buddy" autocomplete="off" required>
-        <label for="ai-api-key">API key</label>
-        <input id="ai-api-key" type="password" maxlength="500" placeholder="Paste a key; blank keeps the saved key" autocomplete="new-password">
+        <label for="ai-provider">Provider</label>
+        <select id="ai-provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="google">Google Gemini</option>
+          <option value="mistral">Mistral</option>
+          <option value="groq">Groq</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="ollama">Ollama (local, no API key)</option>
+        </select>
+        <label for="ai-model">Model</label>
+        <input id="ai-model" type="text" maxlength="120" placeholder="Leave blank for the recommended model" autocomplete="off">
+        <label id="ai-api-key-label" for="ai-api-key">API key</label>
+        <input id="ai-api-key" type="password" maxlength="500" placeholder="Enter this provider's API key" autocomplete="new-password">
         <div class="data-actions">
           <button class="secondary-button" type="submit">Save AI assistant</button>
-          <button id="clear-ai-config" class="secondary-button" type="button" disabled>Remove saved API key</button>
+          <button id="clear-ai-config" class="secondary-button" type="button" disabled>Remove saved AI configuration</button>
         </div>
       </form>
       <p id="ai-config-status" class="status" role="status" aria-live="polite"></p>

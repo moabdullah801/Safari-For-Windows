@@ -3,11 +3,21 @@
   const settingsStatus = $('#settings-status');
   const passwordStatus = $('#password-status');
   const settingControls = [...document.querySelectorAll('[data-setting]')];
+  const aiProviderNames = {
+    openai: 'OpenAI',
+    anthropic: 'Anthropic',
+    google: 'Google Gemini',
+    mistral: 'Mistral',
+    groq: 'Groq',
+    deepseek: 'DeepSeek',
+    ollama: 'Ollama',
+  };
   let activeSettingsTab = 'general';
   let savedSettings = {};
   let sitePermissions = {};
   let startupTabs = [];
   let settingsLoaded = false;
+  let selectedAiProvider = 'openai';
 
   function showSettingsTab(name) {
     activeSettingsTab = name;
@@ -349,15 +359,40 @@
         return;
       }
       $('#ai-agent-name').value = result.agentName || '';
+      if (result.provider) $('#ai-provider').value = result.provider;
+      $('#ai-model').value = result.model || '';
+      selectedAiProvider = $('#ai-provider').value;
+      updateAiProviderFields();
       $('#clear-ai-config').disabled = !result.configured;
       setStatus($('#ai-config-status'), result.configured
-        ? 'An API key is saved encrypted on this device. The key is never shown here.'
-        : 'No API key is saved.');
+        ? result.provider === 'ollama'
+          ? 'Using local Ollama. No API key is stored.'
+          : 'An API key is saved encrypted on this device. The key is never shown here.'
+        : 'No AI provider is configured.');
     } catch (error) {
       console.error('Could not load AI configuration:', error);
       setStatus($('#ai-config-status'), 'Could not load AI configuration.', true);
     }
   }
+
+  function updateAiProviderFields() {
+    const usesLocalModel = $('#ai-provider').value === 'ollama';
+    $('#ai-api-key').disabled = usesLocalModel;
+    $('#ai-api-key-label').textContent = usesLocalModel ? 'API key (not needed)' : 'API key';
+    $('#ai-api-key').placeholder = usesLocalModel
+      ? 'Ollama does not use an API key'
+      : "Enter this provider's API key; blank keeps the saved key";
+  }
+
+  $('#ai-provider').addEventListener('change', () => {
+    if (selectedAiProvider !== $('#ai-provider').value) {
+      $('#ai-api-key').value = '';
+      $('#ai-model').value = '';
+      selectedAiProvider = $('#ai-provider').value;
+    }
+    updateAiProviderFields();
+  });
+  updateAiProviderFields();
 
   for (const control of settingControls) {
     const handleSettingChange = () => {
@@ -458,6 +493,8 @@
     try {
       const result = await window.browser.settings.saveAiConfig({
         agentName: $('#ai-agent-name').value,
+        provider: $('#ai-provider').value,
+        model: $('#ai-model').value,
         apiKey: $('#ai-api-key').value,
       });
       if (!result.ok) {
@@ -467,7 +504,14 @@
       $('#ai-api-key').value = '';
       $('#clear-ai-config').disabled = false;
       $('#ai-agent-name').value = result.agentName;
-      setStatus($('#ai-config-status'), `Saved ${result.agentName}. The API key is encrypted on this device; provider detected as ${result.provider}.`);
+      $('#ai-provider').value = result.provider;
+      $('#ai-model').value = result.model;
+      selectedAiProvider = result.provider;
+      updateAiProviderFields();
+      const providerName = aiProviderNames[result.provider] || result.provider;
+      setStatus($('#ai-config-status'), result.provider === 'ollama'
+        ? `Saved ${result.agentName} for local Ollama. No API key is stored.`
+        : `Saved ${result.agentName}. The ${providerName} API key is encrypted on this device.`);
     } catch (error) {
       console.error('Could not save AI configuration:', error);
       setStatus($('#ai-config-status'), 'Could not save AI configuration.', true);
@@ -477,26 +521,30 @@
   });
 
   $('#clear-ai-config').addEventListener('click', async () => {
-    if (!window.confirm('Remove the saved AI API key from this device?')) return;
+    if (!window.confirm('Remove the saved AI configuration from this device?')) return;
     const button = $('#clear-ai-config');
     button.disabled = true;
     try {
       const result = await window.browser.settings.clearAiConfig();
       if (!result.ok) {
-        setStatus($('#ai-config-status'), result.error || 'Could not remove the saved API key.', true);
+        setStatus($('#ai-config-status'), result.error || 'Could not remove the saved AI configuration.', true);
         button.disabled = false;
         return;
       }
       $('#ai-api-key').value = '';
       $('#ai-agent-name').value = '';
-      setStatus($('#ai-config-status'), 'Saved API key removed from this device.');
+      $('#ai-model').value = '';
+      $('#ai-provider').value = 'openai';
+      selectedAiProvider = 'openai';
+      updateAiProviderFields();
+      setStatus($('#ai-config-status'), 'Saved AI configuration removed from this device.');
       const assistantEnabled = settingControls.find((control) => control.dataset.setting === 'aiAssistantEnabled');
       assistantEnabled.checked = false;
       if (savedSettings) savedSettings.aiAssistantEnabled = false;
       updateDirtyState();
     } catch (error) {
-      console.error('Could not remove AI API key:', error);
-      setStatus($('#ai-config-status'), 'Could not remove the saved API key.', true);
+      console.error('Could not remove AI configuration:', error);
+      setStatus($('#ai-config-status'), 'Could not remove the saved AI configuration.', true);
       button.disabled = false;
     }
   });

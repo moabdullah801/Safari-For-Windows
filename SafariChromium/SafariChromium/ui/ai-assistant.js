@@ -13,6 +13,15 @@
   }
   const conversation = $('conversation');
   const messages = [];
+  const providerLabels = {
+    openai: 'OpenAI',
+    anthropic: 'Anthropic',
+    google: 'Google Gemini',
+    mistral: 'Mistral',
+    groq: 'Groq',
+    deepseek: 'DeepSeek',
+    ollama: 'Ollama (local)',
+  };
   let config = null;
   let sharedPageToken = '';
   let busy = false;
@@ -52,8 +61,10 @@
     $('message').disabled = busy || !ready;
     $('share-page').disabled = busy || !ready;
     $('assistant-notice').textContent = ready
-      ? 'Messages are sent to the configured AI provider. Page contents are not sent unless you explicitly share them and include them in a message.'
-      : 'Configure an API key in Settings and enable AI Assistant before sending messages. No page content is shared automatically.';
+      ? config.provider === 'ollama'
+        ? 'Messages are sent to Ollama on this device. Page contents are not included unless you explicitly share them.'
+        : 'Messages are sent to the configured AI provider. Page contents are not sent unless you explicitly share them and include them in a message.'
+      : 'Configure an AI provider in Settings and enable AI Assistant before sending messages. No page content is shared automatically.';
   }
 
   async function loadConfig() {
@@ -68,12 +79,13 @@
       if (config.agentName) $('assistant-title').textContent = config.agentName;
       $('assistant-guide').open = !config.configured;
       $('provider-status').textContent = config.configured
-        ? `${config.enabled ? 'Enabled' : 'Disabled'} · ${config.provider}`
-        : 'No API key configured';
+        ? `${config.enabled ? 'Enabled' : 'Disabled'} · ${providerLabels[config.provider] || config.provider}`
+        : 'No AI provider configured';
       updateControls();
       if (!config.enabled) showStatus('Enable AI Assistant in Settings to use chat.');
-      else if (!config.configured) showStatus('Add an API key in Settings to use chat.');
-      else showStatus('Ready. Provider requests may incur charges under your API account.');
+      else if (!config.configured) showStatus('Choose a provider and configure it in Settings to use chat.');
+      else if (config.provider === 'ollama') showStatus('Ready. Wumbu sends requests to Ollama on this device; Ollama must be running.');
+      else showStatus(`Ready. Requests may incur charges under your ${providerLabels[config.provider] || 'provider'} account.`);
     } catch (error) {
       console.error('Could not load AI Assistant settings:', error);
       $('provider-status').textContent = 'AI settings unavailable';

@@ -41,7 +41,7 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
   - Denies camera, microphone, location and notification prompts by default.
   - Private windows and private tabs keep no history; their data is cleared when the window or tab closes.
   - Search behavior is configurable in Settings.
-- **AI Assistant:** in Settings, name your assistant and paste an OpenAI (`sk-...`) or Anthropic (`sk-ant-...`) key. Wumbu detects the provider, picks a default model, and includes a setup tutorial. The key is encrypted with OS-backed storage; page sharing remains a separate explicit opt-in.
+- **AI Assistant:** in Settings, choose OpenAI, Anthropic, Google Gemini, Mistral, Groq, or DeepSeek and enter that provider's API key, or select Ollama to run a local model without a key. Cloud keys are encrypted with OS-backed storage; page sharing remains a separate explicit opt-in.
 - **"..." menu** at the top right, with settings, tab groups, privacy settings, copy link, Save Page As and full screen.
 - **Keyboard shortcuts:** Ctrl+T new tab, Ctrl+W close tab, Ctrl+L focus address bar, Ctrl+N new window, Ctrl+Shift+N private window, Ctrl+R reload, Ctrl+S Save Page As, Ctrl+P print, Ctrl+Tab next tab.
 

@@ -21,7 +21,14 @@ const { generatePassword } = require('./password-utils');
 const { createSafeStorageAdapter } = require('./secure-storage');
 const { stripWumbuUserAgent } = require('./user-agent');
 const { requestAssistantResponse } = require('./ai-provider-client');
-const { DEFAULT_MODELS, normalizeAgentName, providerForApiKey } = require('./ai-config-utils');
+const {
+  DEFAULT_MODELS,
+  hasValidProviderCredentials,
+  isSupportedAiProvider,
+  isValidAiModel,
+  normalizeAgentName,
+  providerForApiKey,
+} = require('./ai-config-utils');
 const { normalizeReaderArticle } = require('./reader-content');
 const { isMatchingLinkClick, shouldBlockPopup } = require('./ad-blocker-utils');
 const WorkspaceStore = require('./workspace-store');
@@ -224,6 +231,7 @@ const localePacksDirectory = path.join(app.getPath('userData'), 'locales');
 const parentalControlsFile = path.join(app.getPath('userData'), 'parental-controls.json');
 const sessionRecoveryFile = path.join(app.getPath('userData'), 'session-recovery.json');
 const aiAssistantConfigFile = path.join(app.getPath('userData'), 'ai-assistant.enc');
+const aiAssistantLocalConfigFile = path.join(app.getPath('userData'), 'ai-assistant-local.json');
 
 function saveLocalePack(pack) {
   const target = path.join(localePacksDirectory, `${pack.language}.json`);
@@ -2499,33 +2507,52 @@ function isVaultEncryptionAvailable() {
 }
 
 async function readAiAssistantConfig() {
-  if (!fs.existsSync(aiAssistantConfigFile)) return null;
-  if (!await isVaultEncryptionAvailable()) {
-    throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before using AI Assistant.');
+  let config;
+  if (fs.existsSync(aiAssistantLocalConfigFile)) {
+    config = JSON.parse(fs.readFileSync(aiAssistantLocalConfigFile, 'utf8'));
+    if (!config || config.provider !== 'ollama') {
+      throw new Error('The saved local AI configuration is invalid.');
+    }
+  } else {
+    if (!fs.existsSync(aiAssistantConfigFile)) return null;
+    if (!await isVaultEncryptionAvailable()) {
+      throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before using this AI provider.');
+    }
+    config = JSON.parse(await secureStorage.decrypt(fs.readFileSync(aiAssistantConfigFile)));
   }
-  const config = JSON.parse(await secureStorage.decrypt(fs.readFileSync(aiAssistantConfigFile)));
-  if (!config || !['openai', 'anthropic'].includes(config.provider)
-      || typeof config.model !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model)
-      || typeof config.apiKey !== 'string' || !config.apiKey || config.apiKey.length > 500
-      || /[\u0000-\u001f\u007f]/.test(config.apiKey)) {
+  const agentName = config && config.agentName === undefined
+    ? 'Wumbu Assistant'
+    : normalizeAgentName(config && config.agentName);
+  const apiKey = config && config.provider === 'ollama' && config.apiKey === undefined
+    ? ''
+    : config && config.apiKey;
+  if (!config || !isSupportedAiProvider(config.provider)
+      || !isValidAiModel(config.provider, config.model)
+      || !hasValidProviderCredentials(config.provider, apiKey)) {
     throw new Error('The saved AI Assistant configuration is invalid.');
   }
-  const agentName = config.agentName === undefined ? 'Wumbu Assistant' : normalizeAgentName(config.agentName);
   if (!agentName) throw new Error('The saved AI assistant name is invalid.');
-  return { ...config, agentName };
+  return { ...config, apiKey, agentName };
 }
 
 async function saveAiAssistantConfig(config) {
+  fs.mkdirSync(path.dirname(aiAssistantConfigFile), { recursive: true });
+  if (config.provider === 'ollama') {
+    fs.writeFileSync(aiAssistantLocalConfigFile, JSON.stringify(config), { mode: 0o600 });
+    if (process.platform !== 'win32') fs.chmodSync(aiAssistantLocalConfigFile, 0o600);
+    fs.rmSync(aiAssistantConfigFile, { force: true });
+    return;
+  }
   if (!await isVaultEncryptionAvailable()) {
     throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before saving an AI API key.');
   }
-  fs.mkdirSync(path.dirname(aiAssistantConfigFile), { recursive: true });
   fs.writeFileSync(
     aiAssistantConfigFile,
     await secureStorage.encrypt(JSON.stringify(config)),
     { mode: 0o600 },
   );
   if (process.platform !== 'win32') fs.chmodSync(aiAssistantConfigFile, 0o600);
+  fs.rmSync(aiAssistantLocalConfigFile, { force: true });
 }
 
 function profileSettingsForBackup() {
@@ -3468,6 +3495,8 @@ ipcMain.handle('settings:ai-config:get', async (event) => {
       ok: true,
       configured: !!config,
       agentName: config ? config.agentName : '',
+      provider: config ? config.provider : '',
+      model: config ? config.model : '',
     };
   } catch (error) {
     console.error('Could not read AI Assistant configuration:', error.message);
@@ -3483,22 +3512,38 @@ ipcMain.handle('settings:ai-config:save', async (event, values = {}) => {
   const agentName = normalizeAgentName(values.agentName);
   const suppliedKey = typeof values.apiKey === 'string' ? values.apiKey.trim() : '';
   if (!agentName) return { ok: false, error: 'Enter a name up to 40 characters without line breaks.' };
+  if (Object.hasOwn(values, 'apiKey') && typeof values.apiKey !== 'string') {
+    return { ok: false, error: 'The API key is invalid.' };
+  }
   if (suppliedKey.length > 500 || /[\u0000-\u001f\u007f]/.test(suppliedKey)) {
     return { ok: false, error: 'The API key is invalid.' };
   }
+  if (Object.hasOwn(values, 'model')
+      && (typeof values.model !== 'string' || values.model.length > 120 || /[\u0000-\u001f\u007f]/.test(values.model))) {
+    return { ok: false, error: 'The model name is invalid.' };
+  }
   try {
     const existing = await readAiAssistantConfig();
-    const apiKey = suppliedKey || (existing && existing.apiKey);
-    if (!apiKey) return { ok: false, error: 'Enter an API key to configure AI Assistant.' };
-    const provider = suppliedKey ? providerForApiKey(apiKey) : existing.provider;
-    if (!provider) {
-      return { ok: false, error: 'That key format is not recognized. Use an OpenAI sk- key or an Anthropic sk-ant- key.' };
+    const provider = Object.hasOwn(values, 'provider')
+      ? values.provider
+      : (existing && existing.provider) || (suppliedKey && providerForApiKey(suppliedKey));
+    if (!isSupportedAiProvider(provider)) {
+      return { ok: false, error: 'Select a supported AI provider.' };
     }
-    const model = existing && existing.provider === provider
-      ? existing.model
-      : DEFAULT_MODELS[provider];
+    const model = (typeof values.model === 'string' && values.model.trim())
+      || (existing && existing.provider === provider ? existing.model : DEFAULT_MODELS[provider]);
+    if (!isValidAiModel(provider, model)) return { ok: false, error: 'Enter a valid model name.' };
+    let apiKey = '';
+    if (provider === 'ollama') {
+      if (suppliedKey) return { ok: false, error: 'Ollama runs locally and does not use an API key.' };
+    } else {
+      apiKey = suppliedKey || (existing && existing.provider === provider ? existing.apiKey : '');
+      if (!hasValidProviderCredentials(provider, apiKey)) {
+        return { ok: false, error: "Enter the selected provider's API key. Ollama can be used locally without a key." };
+      }
+    }
     await saveAiAssistantConfig({ agentName, provider, model, apiKey });
-    return { ok: true, configured: true, agentName, provider };
+    return { ok: true, configured: true, agentName, provider, model };
   } catch (error) {
     console.error('Could not save AI Assistant configuration:', error.message);
     return { ok: false, error: error.message };
@@ -3511,15 +3556,16 @@ ipcMain.handle('settings:ai-config:clear', (event) => {
   settings.aiAssistantEnabled = false;
   if (wasEnabled && !saveSettings()) {
     settings.aiAssistantEnabled = wasEnabled;
-    return { ok: false, error: 'Could not disable AI Assistant before removing its API key.' };
+    return { ok: false, error: 'Could not disable AI Assistant before removing its configuration.' };
   }
   try {
     fs.rmSync(aiAssistantConfigFile, { force: true });
+    fs.rmSync(aiAssistantLocalConfigFile, { force: true });
     windows.forEach(push);
     return { ok: true };
   } catch (error) {
     console.error('Could not remove AI Assistant credentials:', error.message);
-    return { ok: false, error: 'Could not remove the saved API key.' };
+    return { ok: false, error: 'Could not remove the saved AI configuration.' };
   }
 });
 
@@ -3533,6 +3579,7 @@ ipcMain.handle('ai-assistant:config', async (event) => {
       configured: !!config,
       agentName: config ? config.agentName : '',
       provider: config ? config.provider : '',
+      model: config ? config.model : '',
     };
   } catch (error) {
     console.error('Could not load AI Assistant configuration:', error.message);
@@ -3558,7 +3605,7 @@ ipcMain.handle('ai-assistant:share-page', async (event) => {
   if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   if (!settings.aiAssistantEnabled) return { ok: false, error: 'Enable AI Assistant in Settings first.' };
   try {
-    if (!await readAiAssistantConfig()) return { ok: false, error: 'Add an API key in Settings before sharing page content.' };
+    if (!await readAiAssistantConfig()) return { ok: false, error: 'Configure an AI provider in Settings before sharing page content.' };
   } catch (error) {
     return { ok: false, error: error.message };
   }
@@ -3611,7 +3658,7 @@ ipcMain.handle('ai-assistant:chat', async (event, values = {}) => {
     console.error('Could not read AI Assistant configuration:', error.message);
     return { ok: false, error: error.message };
   }
-  if (!config) return { ok: false, error: 'Add an API key in Settings to use AI Assistant.' };
+  if (!config) return { ok: false, error: 'Configure an AI provider in Settings to use AI Assistant.' };
   if (!Array.isArray(values.messages) || values.messages.length < 1 || values.messages.length > 12) {
     return { ok: false, error: 'The conversation is too long. Start a new chat and try again.' };
   }
@@ -4266,7 +4313,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (updates.aiAssistantEnabled === true) {
     try {
       if (!await readAiAssistantConfig()) {
-        return { ok: false, saved: false, error: 'Save an AI provider and API key before enabling AI Assistant.' };
+        return { ok: false, saved: false, error: 'Configure an AI provider before enabling AI Assistant.' };
       }
     } catch (error) {
       return { ok: false, saved: false, error: error.message };
