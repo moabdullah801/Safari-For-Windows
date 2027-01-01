@@ -38,7 +38,7 @@ const LocaleManager = require('./locale-manager');
 const secureStorage = createSafeStorageAdapter(safeStorage, process.platform);
 app.userAgentFallback = stripWumbuUserAgent(app.userAgentFallback);
 if (process.platform === 'win32') {
-  app.setAppUserModelId(require('./package.json').build.appId);
+  app.setAppUserModelId('com.safari.chromium');
 }
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
