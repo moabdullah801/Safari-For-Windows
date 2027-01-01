@@ -9,6 +9,7 @@
   "license": "LicenseRef-Wumbu-NonCommercial",
   "scripts": {
     "start": "electron .",
+    "postinstall": "node node_modules/electron/install.js",
     "build": "electron-builder --win",
     "build:installer": "electron-builder --win nsis --publish never",
     "build:portable": "electron-builder --win portable --publish never",
