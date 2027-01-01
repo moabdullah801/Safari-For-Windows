@@ -68,6 +68,19 @@ select { min-width: 190px; }
 .toolbar-button-grid input { width: 16px; height: 16px; accent-color: var(--accent); }
 .startup-tab-form { display: flex; gap: 8px; margin-top: 16px; }
 .startup-tab-form input { flex: 1; min-width: 0; }
+.site-permission-form { display: grid; gap: 12px; margin-top: 16px; }
+.site-permission-form > input, .clear-site-data-form > input { width: 100%; }
+.site-permission-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.site-permission-controls label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 12px; }
+.site-permission-controls select { width: 100%; min-width: 0; }
+.site-permission-list { border-top: 1px solid var(--line); }
+.site-permission-row { min-height: 58px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.site-permission-row > div { min-width: 0; display: flex; flex-direction: column; }
+.site-permission-row strong, .site-permission-row small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.site-permission-row strong { font-size: 12px; font-weight: 600; }
+.site-permission-row small { color: var(--muted); font-size: 11px; }
+.clear-site-data-form { display: flex; gap: 8px; margin-top: 14px; }
+.clear-site-data-form > input { flex: 1; min-width: 0; }
 .startup-tab-list, .history-list { border-top: 1px solid var(--line); }
 .startup-tab-row { min-height: 52px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
 .startup-tab-row > div { min-width: 0; display: flex; flex-direction: column; }
@@ -81,6 +94,11 @@ select { min-width: 190px; }
 .history-entry strong, .history-entry small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .history-entry strong { font-size: 12px; font-weight: 600; }
 .history-entry small, .history-entry time { color: var(--muted); font-size: 11px; }
+.blocked-request-entry { min-height: 58px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.blocked-request-entry > span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.blocked-request-entry strong, .blocked-request-entry small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.blocked-request-entry strong { font-size: 12px; font-weight: 600; }
+.blocked-request-entry small, .blocked-request-entry time { color: var(--muted); font-size: 11px; }
 .history-empty { padding: 14px 0; color: var(--muted); font-size: 12px; }
 .default-section, .password-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .section-note { margin: 5px 0 0; }
@@ -102,6 +120,10 @@ button { font: inherit; cursor: pointer; }
 .profile-create-form, .profile-backup-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .profile-create-form input, .profile-backup-form input { flex: 1 1 190px; min-width: 0; }
 .profile-backup-heading { margin-top: 26px; }
+.ai-config-form { display: grid; grid-template-columns: minmax(100px, 150px) minmax(0, 1fr); align-items: center; gap: 9px 12px; margin-top: 14px; }
+.ai-config-form > label { color: var(--muted); font-size: 12px; }
+.ai-config-form > input, .ai-config-form > select { width: 100%; min-width: 0; }
+.ai-config-form .data-actions { grid-column: 1 / -1; flex-wrap: wrap; padding-top: 2px; }
 .status { min-height: 18px; margin: 10px 0; color: var(--muted); font-size: 12px; }
 .error { color: var(--danger); }
 .password-list { border-top: 1px solid var(--line); }
@@ -123,9 +145,15 @@ button { font: inherit; cursor: pointer; }
   .range-row { grid-template-columns: 1fr; gap: 4px; padding: 6px 0; }
   .profile-row { grid-template-columns: 1fr; padding: 8px 0; }
   .profile-row-actions { flex-wrap: wrap; }
+  .blocked-request-entry { grid-template-columns: 1fr; }
+  .ai-config-form { grid-template-columns: 1fr; }
+  .ai-config-form .data-actions { grid-column: auto; }
+  .site-permission-row { grid-template-columns: 1fr; padding: 8px 0; }
+  .clear-site-data-form { flex-wrap: wrap; }
 }
 @media (max-width: 420px) {
   .password-form { grid-template-columns: 1fr; }
   .password-form input:first-child { grid-column: auto; }
   .password-heading { flex-direction: column; }
+  .site-permission-controls { grid-template-columns: 1fr; }
 }

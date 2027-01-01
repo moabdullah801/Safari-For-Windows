@@ -185,7 +185,13 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
 .search svg { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; user-select: text; }
 .search input::placeholder { color: var(--muted); }
+.lucky-search { min-height: 34px; flex: none; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.lucky-search:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.lucky-search:disabled { opacity: 0.55; cursor: not-allowed; }
 .engine-label { flex: none; color: var(--muted); font-size: 12px; }
+.search-suggestions-note { margin: 7px 0 -12px; color: var(--muted); font-size: 11px; }
+.search-suggestion-status { margin: 6px 0 -12px; color: var(--muted); font-size: 11px; }
+.search-suggestion-status[hidden] { display: none; }
 .pinned-extensions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .pinned-extension { width: 44px; height: 44px; display: grid; place-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .pinned-extension:hover, .pinned-extension:focus-visible { border-color: var(--accent); transform: translateY(-2px); }

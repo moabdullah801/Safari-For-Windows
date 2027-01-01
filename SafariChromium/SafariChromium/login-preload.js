@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld('startPageFavorites', {
   },
 });
 
+contextBridge.exposeInMainWorld('startPageSuggestions', {
+  search: (text) => ipcRenderer.invoke('startpage:search-suggestions', text),
+});
+
 contextBridge.exposeInMainWorld('startPageExtensions', {
   list: () => ipcRenderer.invoke('startpage:extensions-list'),
   openPinned: (id) => ipcRenderer.invoke('startpage:open-pinned-extension', id),

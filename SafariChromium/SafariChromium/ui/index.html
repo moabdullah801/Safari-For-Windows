@@ -74,6 +74,9 @@
 
     <div class="tabs-row">
       <div id="tabs" class="tabs" role="tablist"></div>
+      <button id="ai-assistant" class="ai-assistant-btn" title="Open AI Assistant" aria-label="Open AI Assistant">
+        <svg viewBox="0 0 16 16"><path d="M8 1.5 9.7 6.3 14.5 8l-4.8 1.7L8 14.5l-1.7-4.8L1.5 8l4.8-1.7z"/><path d="m12.4 1 .5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>
+      </button>
       <button id="split-screen" class="split-screen-btn" title="Split screen" aria-label="Split screen">
         <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M8 3v10"/></svg>
       </button>
@@ -83,6 +86,14 @@
       <button id="new-tab" class="new-tab-btn" title="New tab" aria-label="New tab">
         <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
       </button>
+    </div>
+    <div id="find-bar" class="find-bar" hidden>
+      <label for="find-input">Find</label>
+      <input id="find-input" type="search" autocomplete="off" spellcheck="false" aria-label="Find in page">
+      <span id="find-count" aria-live="polite">0 matches</span>
+      <button id="find-previous" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
+      <button id="find-next" type="button" title="Next match (Enter)" aria-label="Next match">↓</button>
+      <button id="find-close" type="button" title="Close (Escape)" aria-label="Close Find in Page">×</button>
     </div>
   </header>
 

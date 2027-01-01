@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wumbu AI Assistant</title>
+  <link rel="stylesheet" href="ai-assistant.css">
+</head>
+<body>
+  <header class="assistant-header">
+    <div><p class="eyebrow">Wumbu</p><h1>AI Assistant</h1></div>
+    <div class="header-actions">
+      <button id="assistant-settings" type="button" title="Open AI settings">Settings</button>
+      <button id="assistant-close" type="button" aria-label="Close AI Assistant" title="Close">×</button>
+    </div>
+  </header>
+  <p id="assistant-notice" class="assistant-notice">Your messages are sent to the configured AI provider. Wumbu does not send page contents unless you explicitly share them below.</p>
+  <div class="assistant-toolbar">
+    <span id="provider-status" role="status">Checking configuration…</span>
+    <button id="share-page" type="button">Share current page…</button>
+  </div>
+  <section id="shared-page" class="shared-page" hidden>
+    <div class="shared-page-heading">
+      <div><strong id="shared-page-title"></strong><small id="shared-page-origin"></small></div>
+      <button id="remove-shared-page" type="button">Remove</button>
+    </div>
+    <details><summary>Preview shared page text</summary><p id="shared-page-preview"></p></details>
+    <label class="share-consent"><input id="include-page" type="checkbox"> Include this page in the next message</label>
+  </section>
+  <main id="conversation" class="conversation" aria-live="polite" aria-label="Conversation"></main>
+  <p id="chat-status" class="chat-status" role="status" aria-live="polite"></p>
+  <form id="chat-form" class="chat-form">
+    <textarea id="message" rows="3" maxlength="4000" placeholder="Ask a question…" aria-label="Message" required></textarea>
+    <div><span>Enter to send · Shift+Enter for a new line</span><button id="send-message" type="submit">Send</button></div>
+  </form>
+  <script src="ai-assistant.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: chrome: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action https://www.google.com https://duckduckgo.com https://www.bing.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: chrome: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action https://www.google.com https://duckduckgo.com https://www.bing.com https://search.brave.com https://search.yahoo.com https://www.ecosia.org https://www.startpage.com">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Start Page</title>
   <link rel="icon" href="../assets/wumbu-mark.svg" type="image/svg+xml">
@@ -23,9 +23,13 @@
       <h1 id="welcome-title">Where to?</h1>
       <form id="search-form" class="search" method="get">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-        <input id="search" name="q" type="search" placeholder="Search the web" autofocus autocomplete="off" aria-label="Search the web">
+        <input id="search" name="q" type="search" list="search-suggestions" placeholder="Search the web" autofocus autocomplete="off" aria-label="Search the web">
+        <button id="lucky-search" class="lucky-search" type="button">I'm Feeling Lucky</button>
         <span id="engine-label" class="engine-label">Google</span>
       </form>
+      <datalist id="search-suggestions"></datalist>
+      <p class="search-suggestions-note">Search suggestions are based on your local browsing history.</p>
+      <p id="search-suggestion-status" class="search-suggestion-status" role="status" hidden></p>
       <div id="pinned-extensions" class="pinned-extensions" aria-label="Pinned extensions" hidden></div>
       <p id="pinned-extension-status" class="pinned-extension-status" role="status" hidden></p>
     </section>

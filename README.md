@@ -6,14 +6,18 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 
 ## ✨ Features
 
-- **Wumbu interface** – A custom browser interface with a Wumbu start page and themes.
-- **Chromium engine** – Uses Chromium through Electron to render websites.
-- **Built-in Wumbu Ad Blocker** – Toggle Wumbu's own host-level ad, tracker, and malware blocker in Settings.
-- **Privacy-focused browsing** – Integrated content-blocking functionality.
-- **Local profiles and continuity** – Keep browser data separate by profile and move settings, bookmarks, history, favorites, and passwords with passphrase-encrypted backups.
+- **Everyday browsing** – Tabs, tab groups, split screen, bookmarks, Favorites, Reading List, history, and download controls.
+- **Search** – Choose Google, DuckDuckGo, Bing, Brave Search, Yahoo Search, Ecosia, or Startpage. Start Page suggestions use local browsing history; “I'm Feeling Lucky” works with Google and DuckDuckGo.
+- **Start Page** – Custom backgrounds, pinned extension shortcuts, and editable Favorites.
+- **Privacy controls** – Built-in host-level ad/tracker blocking with recent blocked-request summaries, global and per-site permission controls, and per-site stored-data clearing.
+- **Find and inspect** – Ctrl+F Find in Page with match counts, spellcheck, and optional Chromium DevTools and page source commands.
+- **Opt-in AI Assistant** – Connect your own OpenAI or Anthropic API key, encrypted locally with OS-backed storage. Page text is only read after you choose to share it and is sent only with a message you explicitly submit.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
-- **Windows and Linux support** – Packaged for Windows and Linux.
-- **Portable version** – Run the browser using a standalone `.exe` without a traditional installation.
+- **Profiles and continuity** – Separate local profiles and passphrase-encrypted profile backups.
+- **Appearance** – Themes, toolbar customization, and an optional Liquid Glass effect.
+- **Windows and Linux packages** – Windows installer/portable builds and Linux AppImage/`.deb` builds.
+
+Features that require third-party licensing or substantial additional work (such as Widevine, Tor, VPN routing, and full music-player controls) are not included in this feature list.
 
 ## 🛡️ Built-in Wumbu Ad Blocker
 
@@ -36,14 +40,70 @@ See the app README for the blocker's scope and limitations.
 
 ## 💻 Installation
 
-### Windows and Linux Packages
+### Windows
 
 1. Open the repository's **Releases** or **Actions** page.
-2. Download the Windows installer or portable executable, or the Linux AppImage/`.deb` package.
-3. Run the package for your operating system.
-4. Start browsing!
+2. Download and run the Windows installer, or launch the portable executable.
+3. Start browsing!
 
 No separate Chrome installation is required.
+
+### Linux
+
+1. Download the AppImage or Debian `.deb` package from the repository's **Releases** or **Actions** page.
+2. For a Debian/Ubuntu `.deb`, install it from the download directory:
+
+   ```bash
+   sudo apt install ./wumbu.deb
+   ```
+
+   Replace `wumbu.deb` with the downloaded package's actual filename.
+3. For an AppImage, make it executable and launch it:
+
+   ```bash
+   chmod +x Wumbu.AppImage
+   ./Wumbu.AppImage
+   ```
+
+   Replace `Wumbu.AppImage` with the downloaded filename. Some distributions may need FUSE support to run AppImages.
+
+## 🛠️ Development
+
+To run the project locally:
+
+1. Install Node.js.
+2. Clone this repository.
+3. Open the project folder.
+4. Install dependencies:
+
+```bash
+npm install
+```
+
+5. Start Wumbu:
+
+```bash
+npm start
+```
+
+## 📦 Building
+
+This project uses electron-builder.
+
+From `SafariChromium/SafariChromium`, build Windows packages with:
+
+```bash
+npm ci
+npm run build
+```
+
+The installer and portable executable will be placed in the `dist` folder. To build Linux packages:
+
+```bash
+npx electron-builder --linux AppImage deb --publish never
+```
+
+This creates AppImage and Debian packages in `dist`. GitHub Actions has separate Windows and Linux build workflows, which also run on pushes to `main`.
 
 ## 📋 Project Information
 

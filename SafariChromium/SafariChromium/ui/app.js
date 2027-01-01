@@ -3,6 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const tabsEl = $('tabs');
   const address = $('address');
+  const findInput = $('find-input');
+  let findTimer = null;
   const optionalToolbarButtons = {
     shield: 'shield',
     downloads: 'downloads-button',
@@ -49,10 +51,45 @@
     catch (_) { return url; }
   }
 
+  function submitFind(forward = true, findNext = false) {
+    if (findTimer) clearTimeout(findTimer);
+    send('find:search', { query: findInput.value, forward, findNext });
+  }
+
+  function closeFindBar() {
+    if (findTimer) clearTimeout(findTimer);
+    findInput.value = '';
+    $('find-count').textContent = '0 matches';
+    $('find-bar').hidden = true;
+    $('chrome').classList.remove('find-open');
+    send('find:close');
+  }
+
+  window.browser.onFindOpen(() => {
+    $('find-bar').hidden = false;
+    $('chrome').classList.add('find-open');
+    findInput.focus();
+    findInput.select();
+  });
+  window.browser.onFindClose(() => {
+    $('find-bar').hidden = true;
+    $('chrome').classList.remove('find-open');
+  });
+  window.browser.onFindResult((result) => {
+    if (result.query !== findInput.value) return;
+    const count = Number(result.matches) || 0;
+    const active = Number(result.activeMatchOrdinal) || 0;
+    $('find-count').textContent = count
+      ? `${active} of ${count}`
+      : (result.query ? 'No matches' : '0 matches');
+  });
+
   function render() {
     document.body.classList.toggle('private', state.isPrivate);
     document.body.classList.toggle('fullscreen', state.fullscreen);
     document.body.classList.toggle('liquid-glass', state.liquidGlass);
+    $('chrome').classList.toggle('find-open', !!state.findBarVisible);
+    $('find-bar').hidden = !state.findBarVisible;
     document.documentElement.classList.toggle('liquid-glass', state.liquidGlass);
     const transparency = Number.isInteger(state.glassTransparency) ? state.glassTransparency : 35;
     const distortion = Number.isInteger(state.glassDistortion) ? state.glassDistortion : 50;
@@ -340,6 +377,7 @@
   }
 
   $('split-screen').addEventListener('click', openSplitDialog);
+  $('ai-assistant').addEventListener('click', () => send('ai-assistant:open'));
   $('split-close').addEventListener('click', closeSplitDialog);
   $('split-cancel').addEventListener('click', closeSplitDialog);
   splitDialog.addEventListener('click', (event) => {
@@ -378,6 +416,22 @@
   $('max').addEventListener('click', () => send('win', { action: 'max' }));
   $('fullscreen').addEventListener('click', () => send('win', { action: 'fullscreen' }));
   $('close').addEventListener('click', () => send('win', { action: 'close' }));
+  $('find-close').addEventListener('click', closeFindBar);
+  $('find-previous').addEventListener('click', () => submitFind(false, true));
+  $('find-next').addEventListener('click', () => submitFind(true, true));
+  findInput.addEventListener('input', () => {
+    if (findTimer) clearTimeout(findTimer);
+    findTimer = setTimeout(() => submitFind(true, false), 90);
+  });
+  findInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFindBar();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      submitFind(!event.shiftKey, true);
+    }
+  });
 
   // ---------- address bar ----------
   address.addEventListener('focus', () => {

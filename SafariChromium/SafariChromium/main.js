@@ -13,7 +13,9 @@ const { autoUpdater } = require('electron-updater');
 const { ElectronChromeExtensions } = require('electron-chrome-extensions');
 const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 const ProfileStore = require('./profile-store');
+const BlockedRequestStore = require('./blocked-request-store');
 const { generatePassword } = require('./password-utils');
+const { requestAssistantResponse } = require('./ai-provider-client');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 
@@ -46,7 +48,8 @@ if (activeProfile.id !== ProfileStore.DEFAULT_PROFILE_ID) {
 }
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
-const visibleChromeHeight = (w) => w.fullscreen ? 0 : CHROME_HEIGHT;
+const FIND_BAR_HEIGHT = 34;
+const visibleChromeHeight = (w) => w.fullscreen ? 0 : CHROME_HEIGHT + (w.findBarVisible ? FIND_BAR_HEIGHT : 0);
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
 const CRX_EXTENSION_ROOT = path.join(app.getPath('userData'), 'crx-extensions');
 const LOAD_FAILED_PAGE = path.join(__dirname, 'ui', 'load-failed.html');
@@ -76,6 +79,10 @@ const SEARCH_ENGINES = {
   google: 'https://www.google.com/search?q=',
   duckduckgo: 'https://duckduckgo.com/?q=',
   bing: 'https://www.bing.com/search?q=',
+  brave: 'https://search.brave.com/search?q=',
+  yahoo: 'https://search.yahoo.com/search?p=',
+  ecosia: 'https://www.ecosia.org/search?q=',
+  startpage: 'https://www.startpage.com/sp/search?query=',
 };
 const GROUP_COLORS = ['#ff453a', '#ff9f0a', '#ffd60a', '#32d74b', '#64d2ff', '#0a84ff', '#bf5af2', '#ff375f'];
 const SETTINGS_DEFAULTS = {
@@ -91,7 +98,9 @@ const SETTINGS_DEFAULTS = {
   glassDistortion: 50,
   visibleToolbarButtons: DEFAULT_TOOLBAR_BUTTONS,
   searchEngine: 'google',
+  sitePermissions: {},
   startupTabs: [],
+  sessionRestorePromptEnabled: true,
   javascriptEnabled: true,
   adBlockEnabled: true,
   cookiesEnabled: true,
@@ -110,6 +119,7 @@ const SETTINGS_DEFAULTS = {
   backgroundSuspendMinutes: 10,
   sendPrivacyHeaders: true,
   developerToolsEnabled: true,
+  aiAssistantEnabled: false,
   suppressUpdateNotices: false,
   webAssemblyEnabled: true,
   hardwareAcceleration: true,
@@ -132,13 +142,15 @@ const extensionLoadPromises = new WeakMap();
 const downloads = new Map();
 const downloadWindows = new Map();
 
-let trackersBlocked = 0;
-let lastBlockedSent = -1;
+const blockedRequestStore = BlockedRequestStore.createBlockedRequestStore();
+let lastBlockedRevision = -1;
 let nextTabId = 1;
 let nextGroupId = 1;
 const windows = new Set();
 const settingsWindows = new Set();
 const extensionWindows = new Set();
+const aiAssistantWindows = new Map();
+const aiAssistantShareContexts = new Map();
 const configuredSessions = new WeakSet();
 const appInitiatedExtensionTabRemovals = new WeakSet();
 const pendingPasswordPrompts = new WeakSet();
@@ -149,6 +161,7 @@ let updatePromptOpen = false;
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
 const sessionRecoveryFile = path.join(app.getPath('userData'), 'session-recovery.json');
+const aiAssistantConfigFile = path.join(app.getPath('userData'), 'ai-assistant.enc');
 let restoringSession = false;
 let settings = {
   ...SETTINGS_DEFAULTS,
@@ -199,6 +212,13 @@ settings.visibleToolbarButtons = Array.isArray(settings.visibleToolbarButtons)
   ? [...new Set(settings.visibleToolbarButtons.filter((id) => TOOLBAR_BUTTONS.has(id)))]
   : [...DEFAULT_TOOLBAR_BUTTONS];
 if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) settings.searchEngine = 'google';
+settings.sitePermissions = normalizeSitePermissions(settings.sitePermissions);
+if (typeof settings.sessionRestorePromptEnabled !== 'boolean') {
+  settings.sessionRestorePromptEnabled = SETTINGS_DEFAULTS.sessionRestorePromptEnabled;
+}
+if (typeof settings.aiAssistantEnabled !== 'boolean') {
+  settings.aiAssistantEnabled = SETTINGS_DEFAULTS.aiAssistantEnabled;
+}
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
@@ -288,6 +308,25 @@ const bookmarksFile = path.join(app.getPath('userData'), 'bookmarks.json');
 let bookmarks = [];
 try { bookmarks = JSON.parse(fs.readFileSync(bookmarksFile, 'utf8')); } catch (_) { /* first run */ }
 
+const readingListFile = path.join(app.getPath('userData'), 'reading-list.json');
+let readingList = [];
+try {
+  const savedReadingList = JSON.parse(fs.readFileSync(readingListFile, 'utf8'));
+  if (!Array.isArray(savedReadingList)) throw new Error('Reading list data must be an array.');
+  const seenReadingListURLs = new Set();
+  readingList = savedReadingList.slice(0, 500).flatMap((entry) => {
+    const url = normalizeFavoriteURL(entry && entry.url);
+    if (!url || seenReadingListURLs.has(url)) return [];
+    seenReadingListURLs.add(url);
+    return [{
+      title: String(entry.title || new URL(url).hostname).trim().slice(0, 120) || new URL(url).hostname,
+      url,
+    }];
+  });
+} catch (error) {
+  if (error.code !== 'ENOENT') console.warn('Could not load reading list:', error.message);
+}
+
 const DEFAULT_FAVORITES = [
   { title: 'Google', url: 'https://www.google.com/' },
   { title: 'YouTube', url: 'https://www.youtube.com/' },
@@ -318,6 +357,43 @@ function normalizeFavoriteURL(value) {
 function normalizeStartupTabs(value) {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.map(normalizeFavoriteURL).filter(Boolean))];
+}
+
+function normalizePermissionOrigin(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) return '';
+    return url.origin;
+  } catch (_) {
+    return '';
+  }
+}
+
+function normalizeSitePermissions(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const permissions = {};
+  for (const [origin, rules] of Object.entries(value).slice(0, 100)) {
+    if (normalizePermissionOrigin(origin) !== origin || !rules || typeof rules !== 'object' || Array.isArray(rules)) continue;
+    const normalizedRules = {};
+    for (const key of ['notifications', 'geolocation', 'camera', 'microphone']) {
+      if (rules[key] === 'allow' || rules[key] === 'block') normalizedRules[key] = rules[key];
+    }
+    if (Object.keys(normalizedRules).length) permissions[origin] = normalizedRules;
+  }
+  return permissions;
+}
+
+function validSitePermissions(value) {
+  const allowedKeys = new Set(['notifications', 'geolocation', 'camera', 'microphone']);
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 100) return false;
+  return Object.entries(value).every(([origin, rules]) => (
+    normalizePermissionOrigin(origin) === origin
+    && rules && typeof rules === 'object' && !Array.isArray(rules)
+    && Object.entries(rules).every(([key, permission]) => (
+      allowedKeys.has(key) && (permission === 'allow' || permission === 'block')
+    ))
+  ));
 }
 
 function normalizeFavorite(value) {
@@ -399,6 +475,50 @@ function toggleBookmark(w) {
   windows.forEach(push);
 }
 
+function saveReadingList() {
+  try {
+    fs.mkdirSync(path.dirname(readingListFile), { recursive: true });
+    fs.writeFileSync(readingListFile, JSON.stringify(readingList, null, 2));
+    return true;
+  } catch (error) {
+    console.warn('Could not save reading list:', error.message);
+    return false;
+  }
+}
+
+function showReadingListSaveError(w) {
+  dialog.showMessageBox(w.win, {
+    type: 'error',
+    title: 'Reading List',
+    message: 'Wumbu could not save your reading list.',
+    detail: 'Check that your profile folder is writable and try again.',
+  });
+}
+
+function toggleReadingList(w) {
+  const tab = activeTab(w);
+  const url = tab && normalizeFavoriteURL(tab.url);
+  if (!tab || privateContext(w, tab) || !url) return;
+  const previous = readingList.slice();
+  const index = readingList.findIndex((entry) => entry.url === url);
+  if (index >= 0) readingList.splice(index, 1);
+  else readingList.unshift({ title: tab.title || url, url });
+  readingList = readingList.slice(0, 500);
+  if (!saveReadingList()) {
+    readingList = previous;
+    showReadingListSaveError(w);
+  }
+}
+
+function removeReadingListEntry(w, url) {
+  const previous = readingList.slice();
+  readingList = readingList.filter((entry) => entry.url !== url);
+  if (!saveReadingList()) {
+    readingList = previous;
+    showReadingListSaveError(w);
+  }
+}
+
 function recordHistory(url, title) {
   if (history.length && history[history.length - 1].url === url) return;
   history.push({ url, title, time: Date.now() });
@@ -450,6 +570,22 @@ function isTracker(details) {
   return true;
 }
 
+function recordBlockedRequest(ses, details) {
+  blockedRequestStore.record(ses, details);
+}
+
+function clearBlockedRequestStats() {
+  const sessionsToClear = new Set([session.defaultSession]);
+  for (const browserWindow of windows) {
+    for (const tab of browserWindow.tabs) sessionsToClear.add(tab.ses);
+  }
+  for (const ses of sessionsToClear) clearBlockedRequestStatsForSession(ses);
+}
+
+function clearBlockedRequestStatsForSession(ses) {
+  blockedRequestStore.clear(ses);
+}
+
 async function loadUserExtensions(ses, directories = settings.extraExtensions) {
   let loaded = userExtensionIds.get(ses);
   if (!loaded) {
@@ -488,15 +624,22 @@ function configureSession(ses) {
   if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
 
-  const isPermissionAllowed = (permission, details = {}) => {
+  const isPermissionAllowed = (permission, details = {}, fallbackOrigin = '') => {
     if (ALLOWED_SESSION_PERMISSIONS.has(permission)) return true;
-    if (permission === 'notifications') return settings.notificationsEnabled === true;
-    if (permission === 'geolocation') return settings.locationEnabled === true;
+    const origin = normalizePermissionOrigin(details.requestingUrl || details.securityOrigin || fallbackOrigin);
+    const siteRules = origin ? settings.sitePermissions[origin] || {} : {};
+    const allowed = (key, defaultValue) => (
+      siteRules[key] === 'allow' ? true
+        : siteRules[key] === 'block' ? false
+          : defaultValue
+    );
+    if (permission === 'notifications') return allowed('notifications', settings.notificationsEnabled === true);
+    if (permission === 'geolocation') return allowed('geolocation', settings.locationEnabled === true);
     if (permission === 'media') {
       const mediaTypes = Array.isArray(details?.mediaType) ? details.mediaType : [details?.mediaType];
       return mediaTypes.length > 0 && mediaTypes.every((type) => (
-        (type === 'video' && settings.cameraEnabled === true)
-        || (type === 'audio' && settings.microphoneEnabled === true)
+        (type === 'video' && allowed('camera', settings.cameraEnabled === true))
+        || (type === 'audio' && allowed('microphone', settings.microphoneEnabled === true))
       ));
     }
     return false;
@@ -504,8 +647,8 @@ function configureSession(ses) {
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
     callback(isPermissionAllowed(permission, details));
   });
-  ses.setPermissionCheckHandler((_wc, permission, _origin, details) => (
-    isPermissionAllowed(permission, details)
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => (
+    isPermissionAllowed(permission, details, origin)
   ));
 
   if (ses === session.defaultSession) {
@@ -573,7 +716,7 @@ function configureSession(ses) {
   if (ses !== session.defaultSession || !extensionWebRequestCompatibilityModeAtLaunch) {
     ses.webRequest.onBeforeRequest((details, callback) => {
       if (settings.adBlockEnabled && isTracker(details)) {
-        trackersBlocked += 1;
+        recordBlockedRequest(ses, details);
         return callback({ cancel: true });
       }
       callback({ cancel: false });
@@ -879,7 +1022,19 @@ function toggleFullscreen(w) {
 
 function handleFullscreenInput(w, event, input) {
   if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-  if (input.key === 'F11') {
+  const key = typeof input.key === 'string' ? input.key.toLowerCase() : '';
+  if ((input.control || input.meta) && input.shift && key === 'i' && settings.developerToolsEnabled) {
+    event.preventDefault();
+    const tab = activeTab(w);
+    if (tab && tab.view) tab.view.webContents.toggleDevTools();
+  } else if (key === 'f12' && settings.developerToolsEnabled) {
+    event.preventDefault();
+    const tab = activeTab(w);
+    if (tab && tab.view) tab.view.webContents.toggleDevTools();
+  } else if ((input.control || input.meta) && !input.alt && key === 'f') {
+    event.preventDefault();
+    openFindBar(w);
+  } else if (input.key === 'F11') {
     event.preventDefault();
     toggleFullscreen(w);
   } else if (input.key === 'Escape' && w.fullscreen) {
@@ -1031,6 +1186,7 @@ function createWindow({ isPrivate = false, url } = {}) {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
+      spellcheck: true,
     },
   });
   win.setMenuBarVisibility(false);
@@ -1038,6 +1194,7 @@ function createWindow({ isPrivate = false, url } = {}) {
   const w = {
     win, isPrivate, ses, tabs: [], groups: [], activeId: null,
     fullscreen: false,
+    findBarVisible: false, findQuery: '',
     splitTabIds: [], displayedTabIds: [], splitPickerOpen: false, splitPickerTabIds: [],
   };
   windows.add(w);
@@ -1164,6 +1321,7 @@ function attachTabView(w, tab) {
       contextIsolation: true,
       sandbox: true,
       javascript: settings.javascriptEnabled,
+      spellcheck: true,
       backgroundThrottling: true,
     },
   });
@@ -1171,6 +1329,14 @@ function attachTabView(w, tab) {
   if (tab.ses === session.defaultSession) chromeExtensions?.addTab(wc, w.win);
   if (tab.userAgent) wc.setUserAgent(tab.userAgent);
   wc.on('before-input-event', (event, input) => handleFullscreenInput(w, event, input));
+  wc.on('found-in-page', (_event, result) => {
+    if (result.requestId !== tab.findRequestId || activeTab(w) !== tab || w.win.isDestroyed()) return;
+    w.win.webContents.send('find-result', {
+      query: tab.findQuery,
+      activeMatchOrdinal: result.activeMatchOrdinal,
+      matches: result.matches,
+    });
+  });
 
   // Links that try to open a new window open a new tab instead.
   wc.setWindowOpenHandler(({ url: target }) => {
@@ -1180,7 +1346,11 @@ function attachTabView(w, tab) {
         try { blocked = hostListed(new URL(target).hostname); } catch (_) { blocked = false; }
       }
       if (blocked) {
-        trackersBlocked += 1;
+        recordBlockedRequest(tab.ses, {
+          url: target,
+          initiatorOrigin: tab.url,
+          resourceType: 'popup',
+        });
         push(w);
       } else {
         createTab(w, target, true, tab.userAgent, tab.isPrivate);
@@ -1277,6 +1447,7 @@ function activate(w, id) {
     tab.lastActivatedAt = Date.now();
     saveSessionRecovery();
     push(w);
+    if (w.findBarVisible && w.findQuery) searchInPage(w, w.findQuery);
     tab.view.webContents.focus();
     return;
   }
@@ -1292,6 +1463,7 @@ function activate(w, id) {
   showTabs(w, [tab]);
   saveSessionRecovery();
   push(w);
+  if (w.findBarVisible && w.findQuery) searchInPage(w, w.findQuery);
   tab.view.webContents.focus();
 }
 
@@ -1455,6 +1627,65 @@ function navigate(w, action, value) {
     case 'reload': if (tab.failedURL) loadTabURL(tab, tab.failedURL); else wc.reload(); break;
     case 'stop': wc.stop(); break;
   }
+}
+
+function openPageSource(w) {
+  const tab = activeTab(w);
+  if (!tab || !tab.view || !/^https?:\/\//i.test(tab.url)) return;
+  let sourceURL;
+  try {
+    const url = new URL(tab.url);
+    if (url.username || url.password) return;
+    sourceURL = url.href;
+  } catch (_) {
+    return;
+  }
+  const sourceTab = createTab(w, HOME_PAGE, true, tab.userAgent, tab.isPrivate);
+  loadTabURL(sourceTab, `view-source:${sourceURL}`);
+}
+
+function openFindBar(w) {
+  if (w.fullscreen) toggleFullscreen(w);
+  if (!w.findBarVisible) {
+    w.findBarVisible = true;
+    layout(w);
+    push(w);
+  }
+  if (!w.win.isDestroyed()) w.win.webContents.send('find:open');
+}
+
+function closeFindBar(w) {
+  const tab = activeTab(w);
+  if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
+    tab.findRequestId = null;
+    tab.findQuery = '';
+    tab.view.webContents.stopFindInPage('clearSelection');
+  }
+  w.findQuery = '';
+  w.findBarVisible = false;
+  layout(w);
+  push(w);
+  if (!w.win.isDestroyed()) w.win.webContents.send('find:close');
+  focusActiveTab(w);
+}
+
+function searchInPage(w, query, forward = true, findNext = false) {
+  const tab = activeTab(w);
+  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
+  const text = typeof query === 'string' ? query.slice(0, 500) : '';
+  w.findQuery = text;
+  tab.findQuery = text;
+  if (!text) {
+    tab.findRequestId = null;
+    tab.view.webContents.stopFindInPage('clearSelection');
+    w.win.webContents.send('find-result', { query: text, activeMatchOrdinal: 0, matches: 0 });
+    return;
+  }
+  tab.findRequestId = tab.view.webContents.findInPage(text, {
+    forward: forward === true,
+    findNext: findNext === true,
+    matchCase: false,
+  });
 }
 
 function pageFilename(tab) {
@@ -1624,6 +1855,68 @@ let settingsWindowOwner = null;
 let extensionWindow = null;
 let extensionWindowOwner = null;
 
+function openAiAssistant(w) {
+  if (!w || w.win.isDestroyed()) return;
+  const existing = aiAssistantWindows.get(w);
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return;
+  }
+  const bounds = w.win.getBounds();
+  const assistant = new BrowserWindow({
+    width: 420,
+    height: 620,
+    minWidth: 360,
+    minHeight: 480,
+    x: Math.max(bounds.x, bounds.x + bounds.width - 420),
+    y: bounds.y + CHROME_HEIGHT,
+    title: 'Wumbu AI Assistant',
+    parent: w.win,
+    frame: false,
+    show: false,
+    backgroundColor: supportsAcrylicMaterial && settings.liquidGlass
+      ? '#00000000'
+      : (settings.theme === 'dark' ? '#171d20' : '#f3f5f4'),
+    ...(supportsAcrylicMaterial ? {
+      transparent: true,
+      backgroundMaterial: settings.liquidGlass ? 'acrylic' : 'none',
+    } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'ai-preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  aiAssistantWindows.set(w, assistant);
+  assistant.setMenuBarVisibility(false);
+  assistant.once('ready-to-show', () => {
+    if (!assistant.isDestroyed()) assistant.show();
+  });
+  assistant.on('closed', () => {
+    if (aiAssistantWindows.get(w) === assistant) aiAssistantWindows.delete(w);
+    aiAssistantShareContexts.delete(assistant.webContents.id);
+  });
+  assistant.loadFile(path.join(__dirname, 'ui', 'ai-assistant.html'), {
+    query: {
+      theme: settings.theme,
+      liquidGlass: settings.liquidGlass,
+      glassTransparency: settings.glassTransparency,
+      glassDistortion: settings.glassDistortion,
+    },
+  });
+}
+
+function isAiAssistantSender(sender) {
+  return [...aiAssistantWindows.values()].some((win) => !win.isDestroyed() && win.webContents === sender);
+}
+
+function ownerForAiAssistant(sender) {
+  for (const [owner, win] of aiAssistantWindows) {
+    if (!win.isDestroyed() && win.webContents === sender) return owner;
+  }
+  return null;
+}
+
 function openSettings(w) {
   settingsWindowOwner = w;
   if (settingsWindow && !settingsWindow.isDestroyed()) {
@@ -1731,10 +2024,11 @@ function openDownloads(w) {
     },
   });
   const entry = { win, isPrivate, owner: w };
-  downloadWindows.set(win.webContents.id, entry);
+  const downloadWindowId = win.webContents.id;
+  downloadWindows.set(downloadWindowId, entry);
   win.setBackgroundColor(settings.theme === 'dark' ? '#171d20' : '#f3f5f4');
   win.setMenuBarVisibility(false);
-  win.on('closed', () => downloadWindows.delete(win.webContents.id));
+  win.on('closed', () => downloadWindows.delete(downloadWindowId));
   win.webContents.on('did-finish-load', () => {
     win.webContents.send('downloads-state', [...downloads.values()]
       .filter((download) => download.isPrivate === entry.isPrivate)
@@ -1828,6 +2122,34 @@ function isVaultEncryptionAvailable() {
   if (process.platform !== 'linux') return true;
   const backend = safe(() => safeStorage.getSelectedStorageBackend(), 'unknown');
   return backend !== 'basic_text' && backend !== 'unknown';
+}
+
+function readAiAssistantConfig() {
+  if (!fs.existsSync(aiAssistantConfigFile)) return null;
+  if (!isVaultEncryptionAvailable()) {
+    throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before using AI Assistant.');
+  }
+  const config = JSON.parse(safeStorage.decryptString(fs.readFileSync(aiAssistantConfigFile)));
+  if (!config || !['openai', 'anthropic'].includes(config.provider)
+      || typeof config.model !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model)
+      || typeof config.apiKey !== 'string' || !config.apiKey || config.apiKey.length > 500
+      || /[\u0000-\u001f\u007f]/.test(config.apiKey)) {
+    throw new Error('The saved AI Assistant configuration is invalid.');
+  }
+  return config;
+}
+
+function saveAiAssistantConfig(config) {
+  if (!isVaultEncryptionAvailable()) {
+    throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before saving an AI API key.');
+  }
+  fs.mkdirSync(path.dirname(aiAssistantConfigFile), { recursive: true });
+  fs.writeFileSync(
+    aiAssistantConfigFile,
+    safeStorage.encryptString(JSON.stringify(config)),
+    { mode: 0o600 },
+  );
+  if (process.platform !== 'win32') fs.chmodSync(aiAssistantConfigFile, 0o600);
 }
 
 function profileSettingsForBackup() {
@@ -2081,11 +2403,13 @@ function push(w) {
   if (w.win.isDestroyed()) return;
   const tab = activeTab(w);
   const isPrivate = privateContext(w, tab);
+  const trackerStats = blockedRequestStore.get(tab ? tab.ses : w.ses);
   const wc = tab ? tab.view.webContents : null;
   const state = {
     isPrivate,
     maximized: w.win.isMaximized(),
     fullscreen: w.fullscreen,
+    findBarVisible: w.findBarVisible,
     activeId: w.activeId,
     url: tab ? tab.url : '',
     loading: tab ? tab.loading : false,
@@ -2096,7 +2420,7 @@ function push(w) {
     downloads: [...downloads.values()]
       .filter((download) => download.isPrivate === isPrivate)
       .map((download) => downloadSnapshot(download, isPrivate)),
-    trackersBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackersBlocked,
+    trackersBlocked: extensionWebRequestCompatibilityModeAtLaunch && !isPrivate ? 0 : trackerStats.count,
     blockerOn: settings.adBlockEnabled && (isPrivate || !extensionWebRequestCompatibilityModeAtLaunch),
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
@@ -2104,13 +2428,14 @@ function push(w) {
     glassTransparency: settings.glassTransparency,
     glassDistortion: settings.glassDistortion,
     visibleToolbarButtons: settings.visibleToolbarButtons,
+    aiAssistantEnabled: settings.aiAssistantEnabled,
     tabs: w.tabs.map((t) => ({
       id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
       hibernated: !!t.hibernated, isPrivate: t.isPrivate, isPinned: !!t.isPinned,
     })),
     splitTabIds: w.splitTabIds,
   };
-  lastBlockedSent = trackersBlocked;
+  lastBlockedRevision = blockedRequestStore.revision;
   w.win.webContents.send('state', state);
   if (w.win.isFocused()) setMenu(w);
 }
@@ -2242,9 +2567,35 @@ function bookmarkItems(w) {
   ];
 }
 
+function readingListItems(w) {
+  const tab = activeTab(w);
+  const url = tab && normalizeFavoriteURL(tab.url);
+  const isSaved = !!(url && readingList.some((entry) => entry.url === url));
+  const canSave = !!(tab && !privateContext(w, tab) && url);
+  return [
+    {
+      label: isSaved ? 'Remove Current Page from Reading List' : 'Save Current Page to Reading List',
+      enabled: canSave,
+      click: () => toggleReadingList(w),
+    },
+    ...(readingList.length ? [{ type: 'separator' }] : []),
+    ...(readingList.length
+      ? readingList.map((entry) => ({
+        label: entry.title.length > 64 ? `${entry.title.slice(0, 61)}...` : entry.title,
+        submenu: [
+          { label: 'Open in New Tab', click: () => createTab(w, entry.url) },
+          { label: 'Remove from Reading List', click: () => removeReadingListEntry(w, entry.url) },
+        ],
+      }))
+      : [{ label: 'Your reading list is empty', enabled: false }]),
+  ];
+}
+
 function privacyItems(w) {
+  const tab = activeTab(w);
   const requestFiltersEnabled = privateContext(w, activeTab(w))
     || !extensionWebRequestCompatibilityModeAtLaunch;
+  const trackerStats = blockedRequestStore.get(tab ? tab.ses : session.defaultSession);
   return [
     ...(requestFiltersEnabled ? [{
       label: 'Wumbu Ad Blocker',
@@ -2255,7 +2606,7 @@ function privacyItems(w) {
       label: 'Wumbu request filters are off for extension blockers',
       enabled: false,
     }]),
-    { label: `Trackers blocked: ${requestFiltersEnabled ? trackersBlocked : 0}`, enabled: false },
+    { label: `Trackers blocked: ${requestFiltersEnabled ? trackerStats.count : 0}`, enabled: false },
     {
       label: requestFiltersEnabled
         ? 'Do Not Track and Global Privacy Control: On'
@@ -2292,6 +2643,51 @@ function pageContextMenuItems(w, tab, params) {
       { label: 'Save Image...', click: () => wc.downloadURL(params.srcURL) },
       { type: 'separator' },
     );
+  }
+
+  if (params.mediaType === 'video') {
+    const x = Number.isFinite(params.x) ? params.x : 0;
+    const y = Number.isFinite(params.y) ? params.y : 0;
+    items.push({
+      label: 'Picture in Picture',
+      click: async () => {
+        const script = `(() => {
+          const target = document.elementFromPoint(${JSON.stringify(x)}, ${JSON.stringify(y)});
+          const videos = [...document.querySelectorAll('video')];
+          const video = target?.closest('video')
+            || videos.reduce((nearest, candidate) => {
+              const rect = candidate.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return nearest;
+              const distance = Math.hypot(rect.x + rect.width / 2 - ${JSON.stringify(x)},
+                rect.y + rect.height / 2 - ${JSON.stringify(y)});
+              return !nearest || distance < nearest.distance ? { candidate, distance } : nearest;
+            }, null)?.candidate;
+          if (!video) return false;
+          if (document.pictureInPictureElement === video) {
+            return document.exitPictureInPicture().then(() => true);
+          }
+          if (typeof video.requestPictureInPicture !== 'function') return false;
+          return video.requestPictureInPicture().then(() => true);
+        })()`;
+        try {
+          const entered = await wc.executeJavaScript(script, true);
+          if (!entered && !w.win.isDestroyed()) {
+            await dialog.showMessageBox(w.win, {
+              type: 'info',
+              message: 'Picture in Picture is not available for this video.',
+            });
+          }
+        } catch (error) {
+          console.warn('Picture-in-Picture request failed:', error.message);
+          if (!w.win.isDestroyed()) {
+            await dialog.showMessageBox(w.win, {
+              type: 'info',
+              message: 'This site could not open the video in Picture in Picture.',
+            });
+          }
+        }
+      },
+    }, { type: 'separator' });
   }
 
   if (params.isEditable) {
@@ -2357,8 +2753,7 @@ function toggleBlocker(w) {
     return;
   }
   if (!settings.adBlockEnabled) {
-    trackersBlocked = 0;
-    lastBlockedSent = -1;
+    clearBlockedRequestStats();
   }
   windows.forEach(push);
 }
@@ -2427,6 +2822,8 @@ function menuTemplate(w) {
         { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
         { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
         { type: 'separator' },
+        { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: () => openFindBar(w) },
+        { label: 'View Page Source', accelerator: 'CmdOrCtrl+U', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => openPageSource(w) },
         {
           label: 'Focus Address Bar',
           accelerator: 'CmdOrCtrl+L',
@@ -2445,7 +2842,7 @@ function menuTemplate(w) {
           label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
           click: () => toggleFullscreen(w),
         },
-        ...(settings.developerToolsEnabled ? [{ label: 'Developer Tools', accelerator: 'CmdOrCtrl+Alt+I', click: () => wc && wc.toggleDevTools() }] : []),
+        ...(settings.developerToolsEnabled ? [{ label: 'Developer Tools', accelerator: 'CmdOrCtrl+Shift+I', click: () => wc && wc.toggleDevTools() }] : []),
       ],
     },
   ];
@@ -2463,6 +2860,7 @@ function dotsTemplate(w) {
     { label: 'Settings...', click: () => openSettings(w) },
     { label: 'Save Page As...', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => saveWebPage(w) },
     { label: 'Bookmarks', submenu: bookmarkItems(w) },
+    { label: 'Reading List', submenu: readingListItems(w) },
     { label: 'Extensions', submenu: extensionsMenuItems(w) },
     { label: 'Tab Groups', submenu: tabGroupItems(w) },
     { label: 'Privacy', submenu: privacyItems(w) },
@@ -2520,6 +2918,199 @@ ipcMain.handle('settings:get', (event) => {
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
     secureStorageAvailable: isVaultEncryptionAvailable(),
   };
+});
+
+ipcMain.handle('settings:ai-config:get', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    const config = readAiAssistantConfig();
+    return {
+      ok: true,
+      configured: !!config,
+      provider: config ? config.provider : 'openai',
+      model: config ? config.model : '',
+    };
+  } catch (error) {
+    console.error('Could not read AI Assistant configuration:', error.message);
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('settings:ai-config:save', (event, values = {}) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!values || typeof values !== 'object' || Array.isArray(values)) {
+    return { ok: false, error: 'The AI configuration is invalid.' };
+  }
+  const provider = values.provider;
+  const model = typeof values.model === 'string' ? values.model.trim() : '';
+  const suppliedKey = typeof values.apiKey === 'string' ? values.apiKey.trim() : '';
+  if (!['openai', 'anthropic'].includes(provider)) return { ok: false, error: 'Choose OpenAI or Anthropic.' };
+  if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(model)) return { ok: false, error: 'Enter a valid model ID.' };
+  if (suppliedKey.length > 500 || /[\u0000-\u001f\u007f]/.test(suppliedKey)) {
+    return { ok: false, error: 'The API key is invalid.' };
+  }
+  try {
+    const existing = readAiAssistantConfig();
+    const apiKey = suppliedKey || (existing && existing.apiKey);
+    if (!apiKey) return { ok: false, error: 'Enter an API key to configure AI Assistant.' };
+    saveAiAssistantConfig({ provider, model, apiKey });
+    return { ok: true, configured: true, provider, model };
+  } catch (error) {
+    console.error('Could not save AI Assistant configuration:', error.message);
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('settings:ai-config:clear', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const wasEnabled = settings.aiAssistantEnabled;
+  settings.aiAssistantEnabled = false;
+  if (wasEnabled && !saveSettings()) {
+    settings.aiAssistantEnabled = wasEnabled;
+    return { ok: false, error: 'Could not disable AI Assistant before removing its API key.' };
+  }
+  try {
+    fs.rmSync(aiAssistantConfigFile, { force: true });
+    windows.forEach(push);
+    return { ok: true };
+  } catch (error) {
+    console.error('Could not remove AI Assistant credentials:', error.message);
+    return { ok: false, error: 'Could not remove the saved API key.' };
+  }
+});
+
+ipcMain.handle('ai-assistant:config', (event) => {
+  if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  try {
+    const config = readAiAssistantConfig();
+    return {
+      ok: true,
+      enabled: settings.aiAssistantEnabled,
+      configured: !!config,
+      provider: config ? config.provider : '',
+      model: config ? config.model : '',
+    };
+  } catch (error) {
+    console.error('Could not load AI Assistant configuration:', error.message);
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('ai-assistant:open-settings', (event) => {
+  if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const owner = ownerForAiAssistant(event.sender);
+  if (!owner || owner.win.isDestroyed()) return { ok: false, error: 'The browser window is no longer available.' };
+  openSettings(owner);
+  return { ok: true };
+});
+
+ipcMain.handle('ai-assistant:share-page', async (event) => {
+  if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!settings.aiAssistantEnabled) return { ok: false, error: 'Enable AI Assistant in Settings first.' };
+  try {
+    if (!readAiAssistantConfig()) return { ok: false, error: 'Add an API key in Settings before sharing page content.' };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+  const owner = ownerForAiAssistant(event.sender);
+  const tab = owner && activeTab(owner);
+  if (!tab || !tab.view || !/^https?:\/\//i.test(tab.url)) {
+    return { ok: false, error: 'Open a regular website before sharing page content.' };
+  }
+  try {
+    const shared = await tab.view.webContents.executeJavaScript(`(() => ({
+      title: (document.title || location.hostname).slice(0, 200),
+      origin: location.origin,
+      text: (document.body?.innerText || '').slice(0, 12000),
+    }))()`);
+    if (!shared || typeof shared.text !== 'string') {
+      return { ok: false, error: 'Could not read text from this page.' };
+    }
+    const token = crypto.randomUUID();
+    aiAssistantShareContexts.set(event.sender.id, {
+      token,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      title: String(shared.title || '').slice(0, 200),
+      origin: String(shared.origin || '').slice(0, 300),
+      text: shared.text.slice(0, 12000),
+    });
+    return {
+      ok: true,
+      token,
+      title: String(shared.title || '').slice(0, 200),
+      origin: String(shared.origin || '').slice(0, 300),
+      preview: shared.text.slice(0, 500),
+      characterCount: shared.text.length,
+    };
+  } catch (error) {
+    console.error('Could not share page content with AI Assistant:', error.message);
+    return { ok: false, error: 'Could not read this page. Try again on a regular website.' };
+  }
+});
+
+ipcMain.handle('ai-assistant:chat', async (event, values = {}) => {
+  if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!values || typeof values !== 'object' || Array.isArray(values)) {
+    return { ok: false, error: 'The AI request is invalid.' };
+  }
+  if (!settings.aiAssistantEnabled) return { ok: false, error: 'Enable AI Assistant in Settings first.' };
+  let config;
+  try {
+    config = readAiAssistantConfig();
+  } catch (error) {
+    console.error('Could not read AI Assistant configuration:', error.message);
+    return { ok: false, error: error.message };
+  }
+  if (!config) return { ok: false, error: 'Add an API key in Settings to use AI Assistant.' };
+  if (!Array.isArray(values.messages) || values.messages.length < 1 || values.messages.length > 12) {
+    return { ok: false, error: 'The conversation is too long. Start a new chat and try again.' };
+  }
+  const messages = [];
+  let totalCharacters = 0;
+  for (const entry of values.messages) {
+    if (!entry || !['user', 'assistant'].includes(entry.role)
+        || typeof entry.content !== 'string' || entry.content.length > 4000) {
+      return { ok: false, error: 'The message is invalid or too long.' };
+    }
+    totalCharacters += entry.content.length;
+    messages.push({ role: entry.role, content: entry.content });
+  }
+  if (totalCharacters > 24000 || messages[messages.length - 1].role !== 'user') {
+    return { ok: false, error: 'The conversation is too long or has no new user message.' };
+  }
+
+  if (values.pageShareToken !== undefined) {
+    const shared = aiAssistantShareContexts.get(event.sender.id);
+    aiAssistantShareContexts.delete(event.sender.id);
+    if (!shared || shared.token !== values.pageShareToken || shared.expiresAt < Date.now()) {
+      return { ok: false, error: 'The shared page context expired. Share the page again before sending.' };
+    }
+    messages[messages.length - 1].content = [
+      'The user explicitly chose to share this page context:',
+      `Title: ${shared.title}`,
+      `Origin: ${shared.origin}`,
+      shared.text,
+      '',
+      'User message:',
+      messages[messages.length - 1].content,
+    ].join('\n');
+  }
+
+  return requestAssistantResponse(config, messages);
+});
+
+ipcMain.handle('settings:blocked-requests', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const entries = blockedRequestStore.get(session.defaultSession).entries
+    .sort((a, b) => b.lastBlockedAt - a.lastBlockedAt);
+  return { ok: true, entries };
+});
+
+ipcMain.handle('settings:clear-blocked-requests', (event) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  clearBlockedRequestStatsForSession(session.defaultSession);
+  windows.forEach(push);
+  return { ok: true };
 });
 
 function saveProfileRegistry(profiles) {
@@ -2775,6 +3366,31 @@ ipcMain.handle('favorites:list', (event) => {
   return { ok: true, favorites };
 });
 
+ipcMain.handle('startpage:search-suggestions', (event, value) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (typeof value !== 'string' || value.length > 100) {
+    return { ok: false, error: 'Search text is invalid.' };
+  }
+  const searchText = value.trim().toLocaleLowerCase();
+  if (!searchText) return { ok: true, suggestions: [] };
+  const seen = new Set();
+  const suggestions = [];
+  for (const entry of history.slice().reverse()) {
+    const url = normalizeFavoriteURL(entry.url);
+    if (!url || seen.has(url)) continue;
+    const title = String(entry.title || '');
+    let host = '';
+    try { host = new URL(url).hostname; } catch (_) { continue; }
+    if (!title.toLocaleLowerCase().includes(searchText)
+      && !host.toLocaleLowerCase().includes(searchText)
+      && !url.toLocaleLowerCase().includes(searchText)) continue;
+    seen.add(url);
+    suggestions.push({ title: title.slice(0, 120), url });
+    if (suggestions.length >= 8) break;
+  }
+  return { ok: true, suggestions };
+});
+
 ipcMain.handle('favorites:add', (event, entry = {}) => {
   if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   const favorite = normalizeFavorite(entry);
@@ -2978,6 +3594,18 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
         || updates.visibleToolbarButtons.some((id) => !TOOLBAR_BUTTONS.has(id)))) {
     return { ok: false, saved: false, error: 'The selected toolbar buttons are invalid.' };
   }
+  if (Object.hasOwn(updates, 'sitePermissions') && !validSitePermissions(updates.sitePermissions)) {
+    return { ok: false, saved: false, error: 'The site permission rules are invalid.' };
+  }
+  if (updates.aiAssistantEnabled === true) {
+    try {
+      if (!readAiAssistantConfig()) {
+        return { ok: false, saved: false, error: 'Save an AI provider and API key before enabling AI Assistant.' };
+      }
+    } catch (error) {
+      return { ok: false, saved: false, error: error.message };
+    }
+  }
   if (Object.hasOwn(updates, 'visibleToolbarButtons')) {
     visibleToolbarButtons = [...new Set(updates.visibleToolbarButtons)];
   }
@@ -2996,13 +3624,14 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     settings.startPageBackgroundColor = updates.startPageBackgroundColor.toLowerCase();
   }
   if (Object.hasOwn(updates, 'startPageBackgroundImage')) settings.startPageBackgroundImage = startPageBackgroundImage;
+  if (Object.hasOwn(updates, 'sitePermissions')) settings.sitePermissions = normalizeSitePermissions(updates.sitePermissions);
   for (const key of ['startPageImageWidth', 'startPageImageHeight', 'startPageImageZoom', 'glassTransparency', 'glassDistortion']) {
     if (Object.hasOwn(updates, key)) settings[key] = updates[key];
   }
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -3026,8 +3655,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     }
   }
   if (previous.adBlockEnabled && !settings.adBlockEnabled) {
-    trackersBlocked = 0;
-    lastBlockedSent = -1;
+    clearBlockedRequestStats();
   }
   if (reloadTabs) {
     windows.forEach((browserWindow) => browserWindow.tabs.slice().forEach((tab) => {
@@ -3093,6 +3721,21 @@ ipcMain.handle('settings:clear-data', async (event, kind) => {
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('settings:clear-site-data', async (event, value) => {
+  if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  const origin = normalizePermissionOrigin(value);
+  if (!origin || origin !== value) return { ok: false, error: 'Enter an exact HTTP or HTTPS website origin.' };
+  try {
+    await session.defaultSession.clearStorageData({
+      origin,
+      storages: ['cookies', 'localstorage', 'indexdb', 'websql', 'serviceworkers', 'cachestorage', 'filesystem'],
+    });
+    return { ok: true, origin };
+  } catch (error) {
+    return { ok: false, error: `Could not clear site data: ${error.message}` };
   }
 });
 
@@ -3397,6 +4040,9 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'split:exit': exitSplit(w); break;
     case 'split:picker': setSplitPickerOpen(w, !!p.open); break;
     case 'nav': navigate(w, p.action, p.value); break;
+    case 'find:search': searchInPage(w, p.query, p.forward, p.findNext); break;
+    case 'find:close': closeFindBar(w); break;
+    case 'ai-assistant:open': openAiAssistant(w); break;
     case 'group:new': newGroup(w, null); break;
     case 'group:rename': renameGroup(w, p.id, p.name); break;
     case 'menu': showDotsMenu(w, p.x || 0, p.y || 0); break;
@@ -3522,7 +4168,7 @@ function setupAutoUpdater() {
 
 // Keep the shield counter fresh while pages load.
 setInterval(() => {
-  if (trackersBlocked !== lastBlockedSent) windows.forEach(push);
+  if (blockedRequestStore.revision !== lastBlockedRevision) windows.forEach(push);
 }, 1000);
 
 setInterval(enforcePerformanceSettings, 30000);
@@ -3591,6 +4237,9 @@ app.whenReady().then(async () => {
     createInstalledSiteWindow(installedSite.url, installedSite.name);
   } else if (startupUrl) {
     createWindow({ url: startupUrl });
+  } else if (!settings.sessionRestorePromptEnabled) {
+    clearSessionRecovery();
+    createStartupWindow();
   } else {
     const restored = await offerSessionRecovery();
     if (!restored) createStartupWindow();

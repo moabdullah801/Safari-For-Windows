@@ -99,8 +99,35 @@
     <section class="settings-section" data-settings-panel="general">
       <h2>Search</h2>
       <label class="select-row" for="search-engine"><span>Search engine</span>
-        <select id="search-engine" data-setting="searchEngine"><option value="google">Google</option><option value="duckduckgo">DuckDuckGo</option><option value="bing">Bing</option></select>
+        <select id="search-engine" data-setting="searchEngine">
+          <option value="google">Google</option>
+          <option value="duckduckgo">DuckDuckGo</option>
+          <option value="bing">Bing</option>
+          <option value="brave">Brave Search</option>
+          <option value="yahoo">Yahoo Search</option>
+          <option value="ecosia">Ecosia</option>
+          <option value="startpage">Startpage</option>
+        </select>
       </label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="general">
+      <h2>AI Assistant</h2>
+      <p class="section-note">Chat messages are sent to the provider you choose. Page contents are not shared unless you explicitly share a page in the assistant and include it with a message. API keys are encrypted with your operating-system keychain and excluded from profile backups and sync.</p>
+      <label class="toggle-row"><span><strong>Enable AI Assistant</strong><small>Show the toolbar button and allow provider requests</small></span><input type="checkbox" data-setting="aiAssistantEnabled"></label>
+      <form id="ai-config-form" class="ai-config-form">
+        <label for="ai-provider">Provider</label>
+        <select id="ai-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select>
+        <label for="ai-model">Model ID</label>
+        <input id="ai-model" type="text" maxlength="120" placeholder="Provider model ID" autocomplete="off" required>
+        <label for="ai-api-key">API key</label>
+        <input id="ai-api-key" type="password" maxlength="500" placeholder="Enter key; blank keeps the saved key" autocomplete="new-password">
+        <div class="data-actions">
+          <button class="secondary-button" type="submit">Save AI configuration</button>
+          <button id="clear-ai-config" class="secondary-button" type="button" disabled>Remove saved API key</button>
+        </div>
+      </form>
+      <p id="ai-config-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="settings-section" data-settings-panel="site" hidden>
@@ -113,6 +140,33 @@
     </section>
 
     <section class="settings-section" data-settings-panel="site" hidden>
+      <h2>Per-site permission overrides</h2>
+      <p class="section-note">Set an explicit allow or block rule for a site origin. Unset rules use the global permission switches above. Simple HTTP/HTTPS origins only.</p>
+      <form id="site-permission-form" class="site-permission-form">
+        <input id="site-permission-origin" type="url" placeholder="https://example.com" aria-label="Website origin" required>
+        <div class="site-permission-controls">
+          <label>Notifications<select data-site-permission="notifications"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
+          <label>Location<select data-site-permission="geolocation"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
+          <label>Camera<select data-site-permission="camera"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
+          <label>Microphone<select data-site-permission="microphone"><option value="default">Use global</option><option value="allow">Allow</option><option value="block">Block</option></select></label>
+        </div>
+        <button class="secondary-button" type="submit">Save site rules</button>
+      </form>
+      <p id="site-permission-status" class="status" role="status" aria-live="polite"></p>
+      <div id="site-permission-list" class="site-permission-list"></div>
+    </section>
+
+    <section class="settings-section" data-settings-panel="site" hidden>
+      <h2>Clear one site's stored data</h2>
+      <p class="section-note">Clears cookies, local storage, IndexedDB, service workers, and other origin storage for this profile. It may sign you out or reset the site.</p>
+      <form id="clear-site-data-form" class="clear-site-data-form">
+        <input id="clear-site-data-origin" type="url" placeholder="https://example.com" aria-label="Exact website origin" required>
+        <button class="secondary-button" type="submit">Clear site data...</button>
+      </form>
+      <p id="clear-site-data-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="settings-section" data-settings-panel="site" hidden>
       <h2>Privacy</h2>
       <label class="toggle-row"><span><strong>JavaScript</strong><small>Disable scripts in every tab</small></span><input type="checkbox" data-setting="javascriptEnabled"></label>
       <label class="toggle-row"><span><strong>Block trackers and ads</strong><small>Block advertising, tracking, and malware domains using Wumbu's built-in host list</small></span><input type="checkbox" data-setting="adBlockEnabled"></label>
@@ -122,6 +176,18 @@
         <button id="clear-cookies" class="secondary-button" type="button">Clear cookies</button>
       </div>
       <p class="section-note">Clearing cookies signs you out of websites. Tracker blocking is controlled by Wumbu's built-in host list.</p>
+    </section>
+
+    <section class="settings-section" data-settings-panel="site" hidden>
+      <div class="history-heading">
+        <div><h2>Recently blocked trackers</h2><p class="section-note">Recent blocked hosts and the page that initiated each request. Addresses are kept in memory only and are not saved to history.</p></div>
+        <div class="data-actions">
+          <button id="refresh-blocked-requests" class="secondary-button" type="button">Refresh</button>
+          <button id="clear-blocked-requests" class="secondary-button" type="button">Clear list</button>
+        </div>
+      </div>
+      <p id="blocked-requests-status" class="status" role="status" aria-live="polite"></p>
+      <div id="blocked-requests-list" class="history-list"></div>
     </section>
 
     <section class="settings-section" data-settings-panel="profiles" hidden>
@@ -150,6 +216,9 @@
     </section>
 
     <section class="settings-section startup-section" data-settings-panel="startup" hidden>
+      <h2>Session recovery</h2>
+      <p class="section-note">Choose whether Wumbu asks to restore tabs from your previous session after it starts.</p>
+      <label class="toggle-row"><span><strong>Ask to restore previous tabs</strong><small>When off, Wumbu starts fresh and skips the restore prompt on the next launch</small></span><input type="checkbox" data-setting="sessionRestorePromptEnabled"></label>
       <h2>Startup tabs</h2>
       <p class="section-note">These tabs open when Wumbu starts. Leave the list empty to open the start page. Changes take effect the next time Wumbu starts.</p>
       <form id="startup-tab-form" class="startup-tab-form">

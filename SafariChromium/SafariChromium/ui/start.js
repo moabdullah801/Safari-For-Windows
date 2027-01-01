@@ -55,13 +55,77 @@
   }
 
   const engines = {
-    google: ['Google', 'https://www.google.com/search'],
-    duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/'],
-    bing: ['Bing', 'https://www.bing.com/search'],
+    google: ['Google', 'https://www.google.com/search', 'q'],
+    duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/', 'q'],
+    bing: ['Bing', 'https://www.bing.com/search', 'q'],
+    brave: ['Brave Search', 'https://search.brave.com/search', 'q'],
+    yahoo: ['Yahoo Search', 'https://search.yahoo.com/search', 'p'],
+    ecosia: ['Ecosia', 'https://www.ecosia.org/search', 'q'],
+    startpage: ['Startpage', 'https://www.startpage.com/sp/search', 'query'],
   };
-  const [name, action] = engines[query.get('search')] || engines.google;
-  document.getElementById('search-form').action = action;
+  const activeEngine = engines[query.get('search')] ? query.get('search') : 'google';
+  const [name, action, parameter] = engines[activeEngine];
+  const searchForm = document.getElementById('search-form');
+  const searchInput = document.getElementById('search');
+  const luckyButton = document.getElementById('lucky-search');
+  const searchSuggestions = document.getElementById('search-suggestions');
+  const searchSuggestionStatus = document.getElementById('search-suggestion-status');
+  let suggestionsTimer = null;
+  let suggestionsRequest = 0;
+  searchForm.action = action;
+  searchInput.name = parameter;
   document.getElementById('engine-label').textContent = name;
+  if (!['google', 'duckduckgo'].includes(activeEngine)) {
+    luckyButton.disabled = true;
+    luckyButton.title = `${name} does not provide a supported direct “I’m Feeling Lucky” search.`;
+  }
+  luckyButton.addEventListener('click', () => {
+    const searchText = searchInput.value.trim();
+    if (!searchText) {
+      searchInput.focus();
+      return;
+    }
+    let destination;
+    if (activeEngine === 'duckduckgo') {
+      destination = new URL(engines.duckduckgo[1]);
+      destination.searchParams.set('q', `!ducky ${searchText}`);
+    } else {
+      destination = new URL(engines.google[1]);
+      destination.searchParams.set('q', searchText);
+      destination.searchParams.set('btnI', 'I');
+    }
+    window.location.assign(destination.href);
+  });
+  searchInput.addEventListener('input', () => {
+    if (suggestionsTimer) clearTimeout(suggestionsTimer);
+    const text = searchInput.value.trim();
+    const requestId = ++suggestionsRequest;
+    searchSuggestions.replaceChildren();
+    if (text.length < 2) {
+      searchSuggestions.replaceChildren();
+      searchSuggestionStatus.hidden = true;
+      return;
+    }
+    suggestionsTimer = setTimeout(async () => {
+      try {
+        const result = await window.startPageSuggestions.search(text);
+        if (requestId !== suggestionsRequest || searchInput.value.trim() !== text) return;
+        if (!result.ok) throw new Error(result.error || 'Could not load local search suggestions.');
+        searchSuggestions.replaceChildren();
+        for (const suggestion of result.suggestions) {
+          const option = document.createElement('option');
+          option.value = suggestion.url;
+          option.label = suggestion.title || suggestion.url;
+          searchSuggestions.append(option);
+        }
+        searchSuggestionStatus.hidden = true;
+      } catch (requestError) {
+        console.error('Could not load local search suggestions:', requestError);
+        searchSuggestionStatus.textContent = 'Local search suggestions are unavailable right now.';
+        searchSuggestionStatus.hidden = false;
+      }
+    }, 140);
+  });
 
   const grid = document.getElementById('favorite-grid');
   const status = document.getElementById('favorite-status');

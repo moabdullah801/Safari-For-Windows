@@ -5,6 +5,7 @@
   const settingControls = [...document.querySelectorAll('[data-setting]')];
   let activeSettingsTab = 'general';
   let savedSettings = {};
+  let sitePermissions = {};
   let startupTabs = [];
   let settingsLoaded = false;
 
@@ -21,6 +22,7 @@
     if (name === 'performance') updatePerformanceReadout();
     if (name === 'history') renderHistory();
     if (name === 'profiles') renderProfiles();
+    if (name === 'site') renderBlockedRequests();
   }
 
   function setStatus(element, message, error = false) {
@@ -43,6 +45,7 @@
       updates[control.dataset.setting] = value;
     }
     updates.startupTabs = startupTabs.slice();
+    updates.sitePermissions = JSON.parse(JSON.stringify(sitePermissions));
     updates.visibleToolbarButtons = [...document.querySelectorAll('[data-toolbar-button]:checked')]
       .map((control) => control.dataset.toolbarButton);
     return updates;
@@ -65,10 +68,55 @@
   }
 
   function settingsValueEqual(value, savedValue) {
-    if (Array.isArray(value) && Array.isArray(savedValue)) {
+    if (value && savedValue && typeof value === 'object' && typeof savedValue === 'object') {
       return JSON.stringify(value) === JSON.stringify(savedValue);
     }
     return value === savedValue;
+  }
+
+  function normalizePermissionOrigin(value) {
+    try {
+      const url = new URL(value.trim());
+      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password
+        || url.pathname !== '/' || url.search || url.hash) return null;
+      return url.origin;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function renderSitePermissions() {
+    const list = $('#site-permission-list');
+    list.replaceChildren();
+    for (const [origin, rules] of Object.entries(sitePermissions)) {
+      const row = document.createElement('div');
+      row.className = 'site-permission-row';
+      const details = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = origin;
+      const summary = document.createElement('small');
+      summary.textContent = Object.entries(rules)
+        .map(([permission, value]) => `${permission}: ${value}`)
+        .join(' · ');
+      details.append(title, summary);
+      const remove = document.createElement('button');
+      remove.className = 'mini-button remove-button';
+      remove.type = 'button';
+      remove.textContent = 'Remove rules';
+      remove.addEventListener('click', () => {
+        delete sitePermissions[origin];
+        renderSitePermissions();
+        updateDirtyState();
+      });
+      row.append(details, remove);
+      list.append(row);
+    }
+    if (!list.childElementCount) {
+      const empty = document.createElement('p');
+      empty.className = 'history-empty';
+      empty.textContent = 'No per-site permission overrides.';
+      list.append(empty);
+    }
   }
 
   function updateDirtyState() {
@@ -181,6 +229,49 @@
     }
   }
 
+  async function renderBlockedRequests() {
+    const list = $('#blocked-requests-list');
+    const status = $('#blocked-requests-status');
+    list.replaceChildren();
+    setStatus(status, 'Loading blocked requests...');
+    try {
+      const result = await window.browser.settings.listBlockedRequests();
+      if (!result.ok) {
+        setStatus(status, result.error || 'Could not load blocked requests.', true);
+        return;
+      }
+      if (!result.entries.length) {
+        const empty = document.createElement('p');
+        empty.className = 'history-empty';
+        empty.textContent = savedSettings.extensionWebRequestCompatibilityMode
+          ? 'Wumbu request filters are paused while extension request-blocking compatibility is enabled.'
+          : 'No blocked requests recorded in this session.';
+        list.append(empty);
+        setStatus(status, '');
+        return;
+      }
+      setStatus(status, `${result.entries.length} recent blocked request group${result.entries.length === 1 ? '' : 's'}`);
+      for (const entry of result.entries) {
+        const row = document.createElement('div');
+        row.className = 'blocked-request-entry';
+        const details = document.createElement('span');
+        const host = document.createElement('strong');
+        host.textContent = entry.host;
+        const source = document.createElement('small');
+        source.textContent = `Requested by ${entry.sourceHost || 'unknown page'} · ${entry.resourceType} · ${entry.count} blocked`;
+        details.append(host, source);
+        const time = document.createElement('time');
+        const date = new Date(entry.lastBlockedAt);
+        time.textContent = Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+        row.append(details, time);
+        list.append(row);
+      }
+    } catch (error) {
+      console.error('Could not load blocked requests:', error);
+      setStatus(status, 'Could not load blocked requests. Restart Wumbu and try again.', true);
+    }
+  }
+
   function setControls(settings) {
     for (const control of settingControls) {
       const value = settings[control.dataset.setting];
@@ -195,12 +286,35 @@
     }
     updateThemeControlState();
     startupTabs = Array.isArray(settings.startupTabs) ? settings.startupTabs.slice() : [];
+    sitePermissions = settings.sitePermissions && typeof settings.sitePermissions === 'object'
+      ? JSON.parse(JSON.stringify(settings.sitePermissions))
+      : {};
     $('#startup-tab-input').disabled = false;
     $('#startup-tab-form button').disabled = false;
     renderStartupTabs();
+    renderSitePermissions();
     savedSettings = collectSettings();
     settingsLoaded = true;
     updateDirtyState();
+  }
+
+  async function loadAiConfig() {
+    try {
+      const result = await window.browser.settings.getAiConfig();
+      if (!result.ok) {
+        setStatus($('#ai-config-status'), result.error || 'Could not load AI configuration.', true);
+        return;
+      }
+      $('#ai-provider').value = result.provider;
+      $('#ai-model').value = result.model;
+      $('#clear-ai-config').disabled = !result.configured;
+      setStatus($('#ai-config-status'), result.configured
+        ? 'An API key is saved encrypted on this device. The key is never shown here.'
+        : 'No API key is saved.');
+    } catch (error) {
+      console.error('Could not load AI configuration:', error);
+      setStatus($('#ai-config-status'), 'Could not load AI configuration.', true);
+    }
   }
 
   for (const control of settingControls) {
@@ -218,6 +332,53 @@
   for (const control of document.querySelectorAll('[data-toolbar-button]')) {
     control.addEventListener('change', updateDirtyState);
   }
+
+  $('#site-permission-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const originInput = $('#site-permission-origin');
+    const origin = normalizePermissionOrigin(originInput.value);
+    if (!origin) {
+      setStatus($('#site-permission-status'), 'Enter an exact origin such as https://example.com with no path.', true);
+      return;
+    }
+    const rules = {};
+    for (const control of document.querySelectorAll('[data-site-permission]')) {
+      if (control.value !== 'default') rules[control.dataset.sitePermission] = control.value;
+      control.value = 'default';
+    }
+    if (Object.keys(rules).length) sitePermissions[origin] = rules;
+    else delete sitePermissions[origin];
+    originInput.value = '';
+    renderSitePermissions();
+    updateDirtyState();
+    setStatus($('#site-permission-status'), 'Site rules updated. Select Save settings to apply them.');
+  });
+
+  $('#clear-site-data-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('#clear-site-data-origin');
+    const origin = normalizePermissionOrigin(input.value);
+    if (!origin) {
+      setStatus($('#clear-site-data-status'), 'Enter an exact origin such as https://example.com with no path.', true);
+      return;
+    }
+    if (!window.confirm(`Clear stored data for ${origin}? This may sign you out or reset the site.`)) return;
+    const button = $('#clear-site-data-form button');
+    button.disabled = true;
+    try {
+      const result = await window.browser.settings.clearSiteData(origin);
+      if (!result.ok) {
+        setStatus($('#clear-site-data-status'), result.error || 'Could not clear site data.', true);
+        return;
+      }
+      setStatus($('#clear-site-data-status'), `Stored data cleared for ${origin}. Reload open tabs for this site.`);
+    } catch (error) {
+      console.error('Could not clear site data:', error);
+      setStatus($('#clear-site-data-status'), 'Could not clear site data.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   $('#choose-start-page-image').addEventListener('click', async () => {
     const button = $('#choose-start-page-image');
@@ -244,6 +405,56 @@
     $('#start-page-background-image').value = '';
     updateThemeControlState();
     updateDirtyState();
+  });
+
+  $('#ai-config-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const result = await window.browser.settings.saveAiConfig({
+        provider: $('#ai-provider').value,
+        model: $('#ai-model').value,
+        apiKey: $('#ai-api-key').value,
+      });
+      if (!result.ok) {
+        setStatus($('#ai-config-status'), result.error || 'Could not save AI configuration.', true);
+        return;
+      }
+      $('#ai-api-key').value = '';
+      $('#clear-ai-config').disabled = false;
+      setStatus($('#ai-config-status'), 'Configuration saved. The API key is encrypted on this device.');
+    } catch (error) {
+      console.error('Could not save AI configuration:', error);
+      setStatus($('#ai-config-status'), 'Could not save AI configuration.', true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  $('#clear-ai-config').addEventListener('click', async () => {
+    if (!window.confirm('Remove the saved AI API key from this device?')) return;
+    const button = $('#clear-ai-config');
+    button.disabled = true;
+    try {
+      const result = await window.browser.settings.clearAiConfig();
+      if (!result.ok) {
+        setStatus($('#ai-config-status'), result.error || 'Could not remove the saved API key.', true);
+        button.disabled = false;
+        return;
+      }
+      $('#ai-api-key').value = '';
+      setStatus($('#ai-config-status'), 'Saved API key removed from this device.');
+      const assistantEnabled = settingControls.find((control) => control.dataset.setting === 'aiAssistantEnabled');
+      assistantEnabled.checked = false;
+      if (savedSettings) savedSettings.aiAssistantEnabled = false;
+      updateDirtyState();
+    } catch (error) {
+      console.error('Could not remove AI API key:', error);
+      setStatus($('#ai-config-status'), 'Could not remove the saved API key.', true);
+      button.disabled = false;
+    }
   });
 
   async function updatePerformanceReadout() {
@@ -396,6 +607,7 @@
     $('#update-status').textContent = settings.updateStatus;
     $('#hardware-info').textContent = `Detected ${settings.hardwareInfo.memoryGB} GB RAM and ${settings.hardwareInfo.cpuCores} logical CPUs.`;
     setControls(settings);
+    loadAiConfig();
     $('#default-status').textContent = settings.defaultBrowser
       ? 'Wumbu has registered HTTP handling. Windows may require confirmation in Default apps.'
       : 'Choose Wumbu in Windows Default apps to open web links here.';
@@ -474,6 +686,21 @@
     } catch (error) {
       console.error('Could not clear browsing history:', error);
       setStatus($('#history-status'), 'Could not clear browsing history.', true);
+    }
+  });
+
+  $('#refresh-blocked-requests').addEventListener('click', renderBlockedRequests);
+  $('#clear-blocked-requests').addEventListener('click', async () => {
+    try {
+      const result = await window.browser.settings.clearBlockedRequests();
+      if (!result.ok) {
+        setStatus($('#blocked-requests-status'), result.error || 'Could not clear the blocked-request list.', true);
+        return;
+      }
+      await renderBlockedRequests();
+    } catch (error) {
+      console.error('Could not clear blocked requests:', error);
+      setStatus($('#blocked-requests-status'), 'Could not clear the blocked-request list.', true);
     }
   });
 
