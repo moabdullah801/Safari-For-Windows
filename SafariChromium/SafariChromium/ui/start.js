@@ -1,6 +1,7 @@
 (() => {
   const query = new URLSearchParams(location.search);
   const theme = query.get('theme') || 'system';
+  const uiScale = Number(query.get('uiScale'));
   const background = query.get('background') || 'aurora';
   const backgroundColor = query.get('backgroundColor') || '#f3f5f4';
   const glassTransparency = Number(query.get('glassTransparency'));
@@ -10,6 +11,52 @@
   const imageZoom = Number(query.get('imageZoom'));
   const simpleMode = query.get('simpleMode') === 'true';
   if (theme !== 'system') document.documentElement.dataset.theme = theme;
+  for (const [parameter, variable] of [
+    ['uiBarColor', '--page'],
+    ['uiSurfaceColor', '--surface'],
+    ['uiTextColor', '--ink'],
+    ['uiMutedColor', '--muted'],
+    ['uiAccentColor', '--accent'],
+    ['uiBorderColor', '--line'],
+  ]) {
+    const color = query.get(parameter);
+    if (/^#[\da-f]{6}$/i.test(color || '')) document.documentElement.style.setProperty(variable, color);
+  }
+  const customCss = query.get('customUiCss');
+  if (customCss && customCss.length <= 12000 && !/@import\b|url\s*\(|expression\s*\(|-moz-binding|behavior\s*:/i.test(customCss)) {
+    const style = document.createElement('style');
+    style.textContent = customCss;
+    document.head.append(style);
+  }
+  const customHtml = query.get('customUiHtml') || '';
+  if (customHtml && customHtml.length <= 12000) {
+    const target = document.getElementById('custom-ui-html');
+    const parsed = new DOMParser().parseFromString(customHtml, 'text/html');
+    const allowed = new Set(['div', 'section', 'span', 'p', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'br', 'hr', 'blockquote', 'code']);
+    const blocked = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button', 'img', 'video', 'audio', 'link', 'meta', 'base']);
+    const copySafeNode = (node, parent, depth = 0) => {
+      if (depth > 32) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        parent.append(document.createTextNode(node.nodeValue));
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toLowerCase();
+      if (blocked.has(tag)) return;
+      const element = allowed.has(tag) ? document.createElement(tag) : null;
+      if (element && node.hasAttribute('class')) {
+        const classes = node.getAttribute('class').split(/\s+/).filter((name) => /^[\w-]{1,40}$/.test(name));
+        if (classes.length) element.classList.add(...classes);
+      }
+      if (element && node.hasAttribute('title')) element.title = node.getAttribute('title').slice(0, 200);
+      const destination = element || parent;
+      for (const child of node.childNodes) copySafeNode(child, destination, depth + 1);
+      if (element) parent.append(element);
+    };
+    for (const child of parsed.body.childNodes) copySafeNode(child, target);
+    target.hidden = !target.childNodes.length;
+  }
+  document.body.style.zoom = `${Number.isInteger(uiScale) && uiScale >= 80 && uiScale <= 120 ? uiScale : 100}%`;
   document.body.dataset.startBackground = ['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color'].includes(background)
     ? background
     : 'aurora';

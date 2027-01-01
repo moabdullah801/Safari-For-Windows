@@ -22,6 +22,7 @@ const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
+const UiCustomization = require('./ui-customization');
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
@@ -53,7 +54,10 @@ if (activeProfile.id !== ProfileStore.DEFAULT_PROFILE_ID) {
 
 const CHROME_HEIGHT = 92;   // toolbar (52px) + tab strip (40px), must match styles.css
 const FIND_BAR_HEIGHT = 34;
-const visibleChromeHeight = (w) => w.fullscreen ? 0 : CHROME_HEIGHT + (w.findBarVisible ? FIND_BAR_HEIGHT : 0);
+const visibleChromeHeight = (w) => {
+  const scale = settings.uiScale / 100;
+  return w.fullscreen ? 0 : Math.round(CHROME_HEIGHT * scale) + (w.findBarVisible ? Math.round(FIND_BAR_HEIGHT * scale) : 0);
+};
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/';
 const CRX_EXTENSION_ROOT = path.join(app.getPath('userData'), 'crx-extensions');
 const LOAD_FAILED_PAGE = path.join(__dirname, 'ui', 'load-failed.html');
@@ -91,6 +95,15 @@ const SEARCH_ENGINES = {
 const GROUP_COLORS = ['#ff453a', '#ff9f0a', '#ffd60a', '#32d74b', '#64d2ff', '#0a84ff', '#bf5af2', '#ff375f'];
 const SETTINGS_DEFAULTS = {
   theme: 'system',
+  uiBarColor: '#f6f6f6',
+  uiSurfaceColor: '#ffffff',
+  uiTextColor: '#1d1d1f',
+  uiMutedColor: '#6e6e73',
+  uiAccentColor: '#0a84ff',
+  uiBorderColor: '#d1d1d6',
+  uiScale: 100,
+  customUiCss: '',
+  customUiHtml: '',
   startPageBackground: 'aurora',
   startPageBackgroundColor: '#f3f5f4',
   startPageBackgroundImage: '',
@@ -204,6 +217,17 @@ if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme ==
 if (!START_PAGE_BACKGROUNDS.has(settings.startPageBackground)) {
   settings.startPageBackground = SETTINGS_DEFAULTS.startPageBackground;
 }
+for (const key of UiCustomization.COLOR_KEYS) {
+  if (!UiCustomization.isColor(settings[key])) settings[key] = SETTINGS_DEFAULTS[key];
+}
+if (!Number.isInteger(settings.uiScale) || settings.uiScale < 80 || settings.uiScale > 120) {
+  settings.uiScale = SETTINGS_DEFAULTS.uiScale;
+}
+if (!UiCustomization.validateCustomCss(settings.customUiCss).ok) {
+  console.warn('Ignoring invalid saved custom UI CSS.');
+  settings.customUiCss = '';
+}
+if (!UiCustomization.validateCustomHtml(settings.customUiHtml).ok) settings.customUiHtml = '';
 if (typeof settings.startPageBackgroundColor !== 'string' || !/^#[\da-f]{6}$/i.test(settings.startPageBackgroundColor)) {
   settings.startPageBackgroundColor = SETTINGS_DEFAULTS.startPageBackgroundColor;
 }
@@ -1152,6 +1176,15 @@ function loadTabURL(tab, url) {
         glassTransparency: settings.glassTransparency,
         glassDistortion: settings.glassDistortion,
         simpleMode: settings.simpleMode,
+        uiBarColor: settings.uiBarColor,
+        uiSurfaceColor: settings.uiSurfaceColor,
+        uiTextColor: settings.uiTextColor,
+        uiMutedColor: settings.uiMutedColor,
+        uiAccentColor: settings.uiAccentColor,
+        uiBorderColor: settings.uiBorderColor,
+        uiScale: settings.uiScale,
+        customUiCss: settings.customUiCss,
+        customUiHtml: settings.customUiHtml,
       },
     }).catch(() => {});
     return;
@@ -2467,6 +2500,14 @@ function push(w) {
     simpleMode: settings.simpleMode,
     glassTransparency: settings.glassTransparency,
     glassDistortion: settings.glassDistortion,
+    uiBarColor: settings.uiBarColor,
+    uiSurfaceColor: settings.uiSurfaceColor,
+    uiTextColor: settings.uiTextColor,
+    uiMutedColor: settings.uiMutedColor,
+    uiAccentColor: settings.uiAccentColor,
+    uiBorderColor: settings.uiBorderColor,
+    uiScale: settings.uiScale,
+    customUiCss: settings.customUiCss,
     visibleToolbarButtons: settings.visibleToolbarButtons,
     aiAssistantEnabled: settings.aiAssistantEnabled,
     tabs: w.tabs.map((t) => ({
@@ -3719,6 +3760,21 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   let startPageBackgroundImage = settings.startPageBackgroundImage;
   const validBackgroundColor = typeof updates.startPageBackgroundColor === 'string'
     && /^#[\da-f]{6}$/i.test(updates.startPageBackgroundColor);
+  for (const key of UiCustomization.COLOR_KEYS) {
+    if (Object.hasOwn(updates, key) && !UiCustomization.isColor(updates[key])) {
+      return { ok: false, saved: false, error: 'Choose a valid six-digit UI color.' };
+    }
+  }
+  if (Object.hasOwn(updates, 'uiScale')
+      && (!Number.isInteger(updates.uiScale) || updates.uiScale < 80 || updates.uiScale > 120)) {
+    return { ok: false, saved: false, error: 'Choose a UI size from 80% to 120%.' };
+  }
+  const customCss = Object.hasOwn(updates, 'customUiCss')
+    ? UiCustomization.validateCustomCss(updates.customUiCss) : null;
+  if (customCss && !customCss.ok) return { ok: false, saved: false, error: customCss.error };
+  const customHtml = Object.hasOwn(updates, 'customUiHtml')
+    ? UiCustomization.validateCustomHtml(updates.customUiHtml) : null;
+  if (customHtml && !customHtml.ok) return { ok: false, saved: false, error: customHtml.error };
   let visibleToolbarButtons = settings.visibleToolbarButtons;
   if (Object.hasOwn(updates, 'startPageBackground')
       && !START_PAGE_BACKGROUNDS.has(updates.startPageBackground)) {
@@ -3791,6 +3847,12 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     settings.startPageBackgroundColor = updates.startPageBackgroundColor.toLowerCase();
   }
   if (Object.hasOwn(updates, 'startPageBackgroundImage')) settings.startPageBackgroundImage = startPageBackgroundImage;
+  for (const key of UiCustomization.COLOR_KEYS) {
+    if (Object.hasOwn(updates, key)) settings[key] = updates[key].toLowerCase();
+  }
+  if (Object.hasOwn(updates, 'uiScale')) settings.uiScale = updates.uiScale;
+  if (customCss) settings.customUiCss = customCss.value;
+  if (customHtml) settings.customUiHtml = customHtml.value;
   if (Object.hasOwn(updates, 'sitePermissions')) settings.sitePermissions = normalizeSitePermissions(updates.sitePermissions);
   for (const key of ['startPageImageWidth', 'startPageImageHeight', 'startPageImageZoom', 'glassTransparency', 'glassDistortion']) {
     if (Object.hasOwn(updates, key)) settings[key] = updates[key];
@@ -3812,6 +3874,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   const startupTabsChanged = JSON.stringify(previous.startupTabs || []) !== JSON.stringify(settings.startupTabs);
 
   const reloadTabs = previous.javascriptEnabled !== settings.javascriptEnabled;
+  if (previous.uiScale !== settings.uiScale) windows.forEach(layout);
   if (supportsAcrylicMaterial && previous.liquidGlass !== settings.liquidGlass) {
     for (const browserWindow of windows) {
       if (browserWindow.win.isDestroyed()) continue;
@@ -3839,6 +3902,15 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.liquidGlass !== settings.liquidGlass
       || previous.glassTransparency !== settings.glassTransparency
       || previous.glassDistortion !== settings.glassDistortion
+      || previous.uiBarColor !== settings.uiBarColor
+      || previous.uiSurfaceColor !== settings.uiSurfaceColor
+      || previous.uiTextColor !== settings.uiTextColor
+      || previous.uiMutedColor !== settings.uiMutedColor
+      || previous.uiAccentColor !== settings.uiAccentColor
+      || previous.uiBorderColor !== settings.uiBorderColor
+      || previous.uiScale !== settings.uiScale
+      || previous.customUiCss !== settings.customUiCss
+      || previous.customUiHtml !== settings.customUiHtml
       || previous.simpleMode !== settings.simpleMode) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);

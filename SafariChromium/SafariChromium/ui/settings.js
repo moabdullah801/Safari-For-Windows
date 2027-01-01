@@ -60,6 +60,7 @@
       ['startPageImageZoom', 'start-page-image-zoom-value', '%'],
       ['glassTransparency', 'glass-transparency-value', '%'],
       ['glassDistortion', 'glass-distortion-value', '%'],
+      ['uiScale', 'ui-scale-value', '%'],
     ]) {
       const control = settingControls.find((item) => item.dataset.setting === setting);
       $(`#${outputId}`).value = `${control.value}${suffix}`;
@@ -278,6 +279,7 @@
       if (control.type === 'checkbox') control.checked = !!value;
       else control.value = String(value);
     }
+    applySettingsCustomization(settings);
     const visibleToolbarButtons = new Set(Array.isArray(settings.visibleToolbarButtons)
       ? settings.visibleToolbarButtons
       : [...document.querySelectorAll('[data-toolbar-button]')].map((control) => control.dataset.toolbarButton));
@@ -297,6 +299,28 @@
     savedSettings = collectSettings();
     settingsLoaded = true;
     updateDirtyState();
+  }
+
+  function applySettingsCustomization(ui) {
+    const root = document.documentElement;
+    for (const [setting, variable] of [
+      ['uiBarColor', '--page'],
+      ['uiSurfaceColor', '--surface'],
+      ['uiTextColor', '--ink'],
+      ['uiMutedColor', '--muted'],
+      ['uiAccentColor', '--accent'],
+      ['uiBorderColor', '--line'],
+    ]) {
+      if (/^#[\da-f]{6}$/i.test(ui[setting] || '')) root.style.setProperty(variable, ui[setting]);
+    }
+    document.body.style.zoom = `${Number.isInteger(ui.uiScale) ? ui.uiScale : 100}%`;
+    let style = document.getElementById('custom-ui-css-preview');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'custom-ui-css-preview';
+      root.append(style);
+    }
+    style.textContent = typeof ui.customUiCss === 'string' ? ui.customUiCss : '';
   }
 
   async function loadAiConfig() {
@@ -320,6 +344,7 @@
 
   for (const control of settingControls) {
     const handleSettingChange = () => {
+      applySettingsCustomization(collectSettings());
       updateDirtyState();
       if (control.dataset.setting === 'startPageBackground' || control.type === 'range') updateThemeControlState();
       if (['memoryBudgetGB', 'backgroundPolicy', 'backgroundSuspendMinutes'].includes(control.dataset.setting)) {

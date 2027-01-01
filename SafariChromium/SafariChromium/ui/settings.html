@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wumbu Settings</title>
   <link rel="stylesheet" href="settings.css">
@@ -35,6 +35,30 @@
       <label class="select-row" for="theme"><span>App appearance</span>
         <select id="theme" data-setting="theme"><option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
+    </section>
+
+    <section class="settings-section" data-settings-panel="theme" hidden>
+      <h2>Wumbu interface customization</h2>
+      <p class="section-note">These options affect Wumbu’s toolbar, Start Page, and Settings—not websites.</p>
+      <div class="custom-color-grid">
+        <label for="ui-bar-color">Toolbar<input id="ui-bar-color" type="color" data-setting="uiBarColor"></label>
+        <label for="ui-surface-color">Controls and panels<input id="ui-surface-color" type="color" data-setting="uiSurfaceColor"></label>
+        <label for="ui-text-color">Text<input id="ui-text-color" type="color" data-setting="uiTextColor"></label>
+        <label for="ui-muted-color">Secondary text<input id="ui-muted-color" type="color" data-setting="uiMutedColor"></label>
+        <label for="ui-accent-color">Accent<input id="ui-accent-color" type="color" data-setting="uiAccentColor"></label>
+        <label for="ui-border-color">Borders<input id="ui-border-color" type="color" data-setting="uiBorderColor"></label>
+      </div>
+      <label class="range-row" for="ui-scale"><span>Start Page size <output id="ui-scale-value">100%</output></span>
+        <input id="ui-scale" type="range" min="80" max="120" step="5" data-setting="uiScale">
+      </label>
+      <label class="custom-css-label" for="custom-ui-css">Custom CSS</label>
+      <textarea id="custom-ui-css" data-setting="customUiCss" rows="8" spellcheck="false"
+        placeholder=".tab { border-radius: 12px; }" aria-describedby="custom-ui-css-note"></textarea>
+      <p id="custom-ui-css-note" class="section-note">CSS is limited to Wumbu’s own interface. External resources and imports are blocked. Core app markup remains managed so built-in controls continue working. Reset with an empty editor.</p>
+      <label class="custom-css-label" for="custom-ui-html">Custom Start Page HTML</label>
+      <textarea id="custom-ui-html" data-setting="customUiHtml" rows="6" spellcheck="false"
+        placeholder="<p class=&quot;my-note&quot;>Welcome back!</p>"></textarea>
+      <p class="section-note">Safe text and layout tags only; scripts, links, forms, and embedded content are removed. CSS can style this content.</p>
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>
