@@ -1961,13 +1961,14 @@ function openAiAssistant(w) {
     },
   });
   aiAssistantWindows.set(w, assistant);
+  const assistantWebContentsId = assistant.webContents.id;
   assistant.setMenuBarVisibility(false);
   assistant.once('ready-to-show', () => {
     if (!assistant.isDestroyed()) assistant.show();
   });
   assistant.on('closed', () => {
     if (aiAssistantWindows.get(w) === assistant) aiAssistantWindows.delete(w);
-    aiAssistantShareContexts.delete(assistant.webContents.id);
+    aiAssistantShareContexts.delete(assistantWebContentsId);
   });
   assistant.loadFile(path.join(__dirname, 'ui', 'ai-assistant.html'), {
     query: {
