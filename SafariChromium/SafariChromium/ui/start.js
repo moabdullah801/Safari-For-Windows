@@ -8,10 +8,12 @@
   const imageWidth = Number(query.get('imageWidth'));
   const imageHeight = Number(query.get('imageHeight'));
   const imageZoom = Number(query.get('imageZoom'));
+  const simpleMode = query.get('simpleMode') === 'true';
   if (theme !== 'system') document.documentElement.dataset.theme = theme;
   document.body.dataset.startBackground = ['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color'].includes(background)
     ? background
     : 'aurora';
+  document.body.classList.toggle('simple-mode', simpleMode);
   const validPercent = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   const transparency = validPercent(glassTransparency, 0, 100) ? glassTransparency : 35;
   const distortion = validPercent(glassDistortion, 0, 100) ? glassDistortion : 50;

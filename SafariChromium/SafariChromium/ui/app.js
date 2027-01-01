@@ -23,13 +23,16 @@
     tabs: [], groups: [], splitTabIds: [], activeId: null, url: '',
     canBack: false, canForward: false, loading: false,
     isPrivate: false, maximized: false, fullscreen: false, trackersBlocked: 0, blockerOn: true,
+    windowIsPrivate: false,
     extensionWebRequestCompatibilityMode: false,
     theme: 'system',
     liquidGlass: false,
+    simpleMode: false,
     glassTransparency: 35,
     glassDistortion: 50,
     visibleToolbarButtons: Object.keys(optionalToolbarButtons),
     downloads: [],
+    workspaces: [],
   };
   let editingGroup = false; // don't rebuild the tab strip while a group is being renamed
   let draggingTabId = null;
@@ -49,6 +52,109 @@
     if (!url) return '';
     try { return new URL(url).hostname.replace(/^www\./, ''); }
     catch (_) { return url; }
+  }
+
+  function renderTabSearchResults() {
+    tabSearchResults.replaceChildren();
+    const query = tabSearchInput.value.trim().toLocaleLowerCase();
+    const matches = state.tabs.filter((tab) => !query
+      || `${tab.title || ''} ${tab.url || ''}`.toLocaleLowerCase().includes(query));
+    if (!matches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'workspace-list-empty';
+      empty.textContent = 'No matching open tabs.';
+      tabSearchResults.append(empty);
+      return;
+    }
+    selectedSearchResult = Math.min(selectedSearchResult, matches.length - 1);
+    for (const [index, tab] of matches.entries()) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tab-search-entry';
+      button.setAttribute('role', 'option');
+      button.setAttribute('aria-selected', String(index === selectedSearchResult));
+      const details = document.createElement('span');
+      const title = document.createElement('strong');
+      const url = document.createElement('small');
+      title.textContent = tab.title || 'New Tab';
+      url.textContent = tab.url || '';
+      details.append(title, url);
+      button.append(details);
+      button.addEventListener('click', () => {
+        send('tab:select', { id: tab.id });
+        closeTabSearch();
+      });
+      tabSearchResults.append(button);
+    }
+    tabSearchResults.children[selectedSearchResult]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openTabSearch() {
+    tabSearchDialog.hidden = false;
+    tabSearchInput.value = '';
+    selectedSearchResult = 0;
+    renderTabSearchResults();
+    tabSearchInput.focus();
+  }
+
+  function closeTabSearch() {
+    tabSearchDialog.hidden = true;
+    $('tab-search-button').focus();
+  }
+
+  function renderWorkspaces() {
+    workspaceList.replaceChildren();
+    const workspaces = Array.isArray(state.workspaces) ? state.workspaces : [];
+    if (!workspaces.length) {
+      const empty = document.createElement('p');
+      empty.className = 'workspace-list-empty';
+      empty.textContent = 'No saved workspaces yet.';
+      workspaceList.append(empty);
+      return;
+    }
+    for (const workspace of workspaces) {
+      const row = document.createElement('div');
+      row.className = 'workspace-entry';
+      const details = document.createElement('span');
+      details.className = 'workspace-entry-details';
+      const title = document.createElement('strong');
+      const count = document.createElement('small');
+      title.textContent = workspace.name;
+      count.textContent = `${workspace.tabCount} saved tabs`;
+      details.append(title, count);
+      const actions = document.createElement('span');
+      actions.className = 'workspace-entry-actions';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.textContent = 'Open';
+      open.addEventListener('click', () => send('workspaces:open', { id: workspace.id }));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove workspace ${workspace.name}`);
+      remove.addEventListener('click', () => send('workspaces:delete', { id: workspace.id }));
+      actions.append(open, remove);
+      row.append(details, actions);
+      workspaceList.append(row);
+    }
+  }
+
+  function openWorkspaces() {
+    renderWorkspaces();
+    $('workspace-status').textContent = state.windowIsPrivate
+      ? 'Saving is disabled in private windows.'
+      : 'Private tabs are excluded; only HTTP and HTTPS tabs are saved.';
+    $('workspace-status').classList.remove('error');
+    $('workspace-name').value = '';
+    $('workspace-name').disabled = !!state.windowIsPrivate;
+    $('workspace-save-form').querySelector('button').disabled = !!state.windowIsPrivate;
+    workspacesDialog.hidden = false;
+    $('workspace-name').focus();
+  }
+
+  function closeWorkspaces() {
+    workspacesDialog.hidden = true;
+    $('workspaces-button').focus();
   }
 
   function submitFind(forward = true, findNext = false) {
@@ -88,6 +194,7 @@
     document.body.classList.toggle('private', state.isPrivate);
     document.body.classList.toggle('fullscreen', state.fullscreen);
     document.body.classList.toggle('liquid-glass', state.liquidGlass);
+    document.body.classList.toggle('simple-mode', state.simpleMode);
     $('chrome').classList.toggle('find-open', !!state.findBarVisible);
     $('find-bar').hidden = !state.findBarVisible;
     document.documentElement.classList.toggle('liquid-glass', state.liquidGlass);
@@ -133,6 +240,8 @@
 
     if (document.activeElement !== address) address.value = shortUrl(state.url);
     renderTabs();
+    if (!tabSearchDialog.hidden) renderTabSearchResults();
+    if (!workspacesDialog.hidden) renderWorkspaces();
     renderDownloadBadge();
   }
 
@@ -331,6 +440,12 @@
   const splitSelectionCount = $('split-selection-count');
   const splitApply = $('split-apply');
   let splitSelection = new Set();
+  const tabSearchDialog = $('tab-search-dialog');
+  const tabSearchInput = $('tab-search-input');
+  const tabSearchResults = $('tab-search-results');
+  let selectedSearchResult = 0;
+  const workspacesDialog = $('workspaces-dialog');
+  const workspaceList = $('workspace-list');
 
   function updateSplitSelection() {
     const count = splitSelection.size;
@@ -377,6 +492,8 @@
   }
 
   $('split-screen').addEventListener('click', openSplitDialog);
+  $('tab-search-button').addEventListener('click', openTabSearch);
+  $('workspaces-button').addEventListener('click', openWorkspaces);
   $('ai-assistant').addEventListener('click', () => send('ai-assistant:open'));
   $('split-close').addEventListener('click', closeSplitDialog);
   $('split-cancel').addEventListener('click', closeSplitDialog);
@@ -389,6 +506,55 @@
   splitApply.addEventListener('click', () => {
     send('split:start', { tabIds: [...splitSelection] });
     closeSplitDialog();
+  });
+  window.browser.onOpenTabSearch(openTabSearch);
+  window.browser.onOpenWorkspaces(openWorkspaces);
+  window.browser.onWorkspaceResult((result) => {
+    const status = $('workspace-status');
+    status.textContent = result.message || result.error || '';
+    status.classList.toggle('error', !result.ok);
+    const message = result.message || '';
+    if (result.ok && message.startsWith('Opened workspace')) closeWorkspaces();
+    if (result.ok && message.startsWith('Workspace "')) $('workspace-name').value = '';
+  });
+  $('tab-search-close').addEventListener('click', closeTabSearch);
+  $('tab-search-input').addEventListener('input', () => {
+    selectedSearchResult = 0;
+    renderTabSearchResults();
+  });
+  $('tab-search-input').addEventListener('keydown', (event) => {
+    const entries = [...tabSearchResults.querySelectorAll('.tab-search-entry')];
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeTabSearch();
+    } else if (event.key === 'ArrowDown' && entries.length) {
+      event.preventDefault();
+      selectedSearchResult = (selectedSearchResult + 1) % entries.length;
+      renderTabSearchResults();
+    } else if (event.key === 'ArrowUp' && entries.length) {
+      event.preventDefault();
+      selectedSearchResult = (selectedSearchResult + entries.length - 1) % entries.length;
+      renderTabSearchResults();
+    } else if (event.key === 'Enter' && entries.length) {
+      event.preventDefault();
+      entries[selectedSearchResult]?.click();
+    }
+  });
+  tabSearchDialog.addEventListener('click', (event) => {
+    if (event.target === tabSearchDialog) closeTabSearch();
+  });
+  $('workspaces-close').addEventListener('click', closeWorkspaces);
+  $('workspace-save-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send('workspaces:save', { name: $('workspace-name').value });
+  });
+  workspacesDialog.addEventListener('click', (event) => {
+    if (event.target === workspacesDialog) closeWorkspaces();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (!tabSearchDialog.hidden) closeTabSearch();
+    if (!workspacesDialog.hidden) closeWorkspaces();
   });
   $('split-exit').addEventListener('click', () => {
     send('split:exit');

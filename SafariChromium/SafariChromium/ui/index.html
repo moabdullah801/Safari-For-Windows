@@ -74,6 +74,12 @@
 
     <div class="tabs-row">
       <div id="tabs" class="tabs" role="tablist"></div>
+      <button id="tab-search-button" class="split-screen-btn" title="Search open tabs (Ctrl+Shift+A)" aria-label="Search open tabs">
+        <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      </button>
+      <button id="workspaces-button" class="split-screen-btn" title="Workspaces" aria-label="Workspaces">
+        <svg viewBox="0 0 16 16"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13zM1.5 4.5v-2h4l1.5 2"/></svg>
+      </button>
       <button id="ai-assistant" class="ai-assistant-btn" title="Open AI Assistant" aria-label="Open AI Assistant">
         <svg viewBox="0 0 16 16"><path d="M8 1.5 9.7 6.3 14.5 8l-4.8 1.7L8 14.5l-1.7-4.8L1.5 8l4.8-1.7z"/><path d="m12.4 1 .5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>
       </button>
@@ -110,6 +116,32 @@
         <button id="split-cancel" class="split-secondary" type="button">Cancel</button>
         <button id="split-apply" class="split-primary" type="button" disabled>Show Split Screen</button>
       </footer>
+    </div>
+  </div>
+
+  <div id="tab-search-dialog" class="split-dialog" role="dialog" aria-modal="true" aria-labelledby="tab-search-title" hidden>
+    <div class="split-panel">
+      <header class="split-header">
+        <div><h2 id="tab-search-title">Search Open Tabs</h2><p>Find a tab by its title or address.</p></div>
+        <button id="tab-search-close" class="split-close" type="button" aria-label="Close">×</button>
+      </header>
+      <input id="tab-search-input" class="workspace-name-input" type="search" autocomplete="off" placeholder="Search tabs" aria-label="Search open tabs">
+      <div id="tab-search-results" class="workspace-list" role="listbox" aria-label="Matching tabs"></div>
+    </div>
+  </div>
+
+  <div id="workspaces-dialog" class="split-dialog" role="dialog" aria-modal="true" aria-labelledby="workspaces-title" hidden>
+    <div class="split-panel">
+      <header class="split-header">
+        <div><h2 id="workspaces-title">Workspaces</h2><p>Save up to 100 website tabs and reopen them in a separate window.</p></div>
+        <button id="workspaces-close" class="split-close" type="button" aria-label="Close">×</button>
+      </header>
+      <form id="workspace-save-form" class="workspace-save-form">
+        <input id="workspace-name" class="workspace-name-input" type="text" maxlength="40" placeholder="Workspace name" aria-label="Workspace name" required>
+        <button class="split-primary" type="submit">Save current tabs</button>
+      </form>
+      <p id="workspace-status" class="workspace-status" role="status" aria-live="polite"></p>
+      <div id="workspace-list" class="workspace-list"></div>
     </div>
   </div>
 

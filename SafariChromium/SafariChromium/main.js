@@ -18,6 +18,7 @@ const ProfileStore = require('./profile-store');
 const BlockedRequestStore = require('./blocked-request-store');
 const { generatePassword } = require('./password-utils');
 const { requestAssistantResponse } = require('./ai-provider-client');
+const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 
@@ -123,6 +124,8 @@ const SETTINGS_DEFAULTS = {
   developerToolsEnabled: true,
   aiAssistantEnabled: false,
   widevineEnabled: false,
+  workspaces: [],
+  simpleMode: false,
   suppressUpdateNotices: false,
   webAssemblyEnabled: true,
   hardwareAcceleration: true,
@@ -227,6 +230,8 @@ if (typeof settings.widevineEnabled !== 'boolean') {
   settings.widevineEnabled = SETTINGS_DEFAULTS.widevineEnabled;
 }
 if (settings.widevineEnabled) widevineStatus = 'Waiting for Widevine component initialization.';
+settings.workspaces = WorkspaceStore.normalizeWorkspaces(settings.workspaces);
+if (typeof settings.simpleMode !== 'boolean') settings.simpleMode = SETTINGS_DEFAULTS.simpleMode;
 settings.startupTabs = normalizeStartupTabs(settings.startupTabs);
 if (!Array.isArray(settings.extraExtensions)) settings.extraExtensions = [];
 if (!Array.isArray(settings.pinnedExtensions)) settings.pinnedExtensions = [];
@@ -1122,6 +1127,7 @@ function loadTabURL(tab, url) {
         liquidGlass: settings.liquidGlass,
         glassTransparency: settings.glassTransparency,
         glassDistortion: settings.glassDistortion,
+        simpleMode: settings.simpleMode,
       },
     }).catch(() => {});
     return;
@@ -2415,6 +2421,7 @@ function push(w) {
   const wc = tab ? tab.view.webContents : null;
   const state = {
     isPrivate,
+    windowIsPrivate: w.isPrivate,
     maximized: w.win.isMaximized(),
     fullscreen: w.fullscreen,
     findBarVisible: w.findBarVisible,
@@ -2433,19 +2440,69 @@ function push(w) {
     extensionWebRequestCompatibilityMode: !isPrivate && extensionWebRequestCompatibilityModeAtLaunch,
     theme: settings.theme,
     liquidGlass: settings.liquidGlass,
+    simpleMode: settings.simpleMode,
     glassTransparency: settings.glassTransparency,
     glassDistortion: settings.glassDistortion,
     visibleToolbarButtons: settings.visibleToolbarButtons,
     aiAssistantEnabled: settings.aiAssistantEnabled,
     tabs: w.tabs.map((t) => ({
-      id: t.id, title: t.title, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
+      id: t.id, title: t.title, url: t.url, favicon: t.favicon, loading: t.loading, groupId: t.groupId,
       hibernated: !!t.hibernated, isPrivate: t.isPrivate, isPinned: !!t.isPinned,
     })),
+    workspaces: settings.workspaces.map(({ id, name, urls }) => ({ id, name, tabCount: urls.length })),
     splitTabIds: w.splitTabIds,
   };
   lastBlockedRevision = blockedRequestStore.revision;
   w.win.webContents.send('state', state);
   if (w.win.isFocused()) setMenu(w);
+}
+
+function saveWorkspace(w, name) {
+  if (w.isPrivate) return { ok: false, error: 'Workspaces cannot be saved from a private window.' };
+  if (typeof name !== 'string' || !name.trim()) return { ok: false, error: 'Enter a workspace name.' };
+  const eligibleTabs = w.tabs.filter((tab) => !tab.isPrivate && /^https?:\/\//i.test(tab.url));
+  if (eligibleTabs.length > 100) return { ok: false, error: 'A workspace can contain at most 100 website tabs.' };
+  const urls = eligibleTabs.map((tab) => tab.url);
+  const workspace = WorkspaceStore.normalizeWorkspace({
+    id: crypto.randomUUID(),
+    name: name.trim(),
+    urls,
+    updatedAt: Date.now(),
+  });
+  if (!workspace) return { ok: false, error: 'This window has no eligible HTTP or HTTPS tabs to save.' };
+  const existingIndex = settings.workspaces.findIndex((entry) => entry.name.toLocaleLowerCase() === workspace.name.toLocaleLowerCase());
+  if (existingIndex >= 0) return { ok: false, error: 'A workspace with that name already exists. Remove it or choose another name.' };
+  if (settings.workspaces.length >= 50) {
+    return { ok: false, error: 'You can save up to 50 workspaces. Remove one before adding another.' };
+  }
+  const previous = settings.workspaces;
+  settings.workspaces = [...previous, workspace];
+  if (!saveSettings()) {
+    settings.workspaces = previous;
+    return { ok: false, error: 'Could not save this workspace.' };
+  }
+  windows.forEach(push);
+  return { ok: true, message: `Workspace "${workspace.name}" saved.` };
+}
+
+function openWorkspace(w, id) {
+  const workspace = settings.workspaces.find((entry) => entry.id === id);
+  if (!workspace) return { ok: false, error: 'That workspace is no longer available.' };
+  const owner = createWindow({ url: workspace.urls[0] });
+  for (const url of workspace.urls.slice(1)) createTab(owner, url, false);
+  return { ok: true, message: `Opened workspace "${workspace.name}" in a new window.` };
+}
+
+function deleteWorkspace(id) {
+  const previous = settings.workspaces;
+  settings.workspaces = previous.filter((workspace) => workspace.id !== id);
+  if (settings.workspaces.length === previous.length) return { ok: false, error: 'That workspace is no longer available.' };
+  if (!saveSettings()) {
+    settings.workspaces = previous;
+    return { ok: false, error: 'Could not remove this workspace.' };
+  }
+  windows.forEach(push);
+  return { ok: true, message: 'Workspace removed.' };
 }
 
 function tabGroupItems(w) {
@@ -2831,6 +2888,7 @@ function menuTemplate(w) {
         { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
         { type: 'separator' },
         { label: 'Find in Page', accelerator: 'CmdOrCtrl+F', click: () => openFindBar(w) },
+        { label: 'Search Open Tabs', accelerator: 'CmdOrCtrl+Shift+A', click: () => w.win.webContents.send('open-tab-search') },
         { label: 'View Page Source', accelerator: 'CmdOrCtrl+U', enabled: !!(tab && /^https?:\/\//i.test(tab.url)), click: () => openPageSource(w) },
         {
           label: 'Focus Address Bar',
@@ -2845,6 +2903,7 @@ function menuTemplate(w) {
         { label: 'Reload Page', accelerator: 'CmdOrCtrl+R', click: () => wc && wc.reload() },
         { label: 'Show Next Tab', accelerator: 'Ctrl+Tab', click: () => cycleTab(w, 1) },
         { label: 'Show Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: () => cycleTab(w, -1) },
+        { label: 'Workspaces...', click: () => w.win.webContents.send('open-workspaces') },
         { type: 'separator' },
         {
           label: w.win.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
@@ -3640,7 +3699,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   settings.visibleToolbarButtons = visibleToolbarButtons;
   if (['system', 'light', 'dark'].includes(updates.theme)) settings.theme = updates.theme;
   if (Object.hasOwn(SEARCH_ENGINES, updates.searchEngine)) settings.searchEngine = updates.searchEngine;
-  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled']) {
+  for (const key of ['javascriptEnabled', 'adBlockEnabled', 'cookiesEnabled', 'notificationsEnabled', 'locationEnabled', 'cameraEnabled', 'microphoneEnabled', 'passwordSavePromptsEnabled', 'cacheEnabled', 'extensionWebRequestCompatibilityMode', 'webAssemblyEnabled', 'hardwareAcceleration', 'suppressUpdateNotices', 'sendPrivacyHeaders', 'developerToolsEnabled', 'downloadSafetyScanEnabled', 'liquidGlass', 'sessionRestorePromptEnabled', 'aiAssistantEnabled', 'widevineEnabled', 'simpleMode']) {
     if (typeof updates[key] === 'boolean') settings[key] = updates[key];
   }
   if (['auto', 2, 4, 6, 8].includes(updates.memoryBudgetGB)) settings.memoryBudgetGB = updates.memoryBudgetGB;
@@ -3680,7 +3739,8 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.startPageImageZoom !== settings.startPageImageZoom
       || previous.liquidGlass !== settings.liquidGlass
       || previous.glassTransparency !== settings.glassTransparency
-      || previous.glassDistortion !== settings.glassDistortion) {
+      || previous.glassDistortion !== settings.glassDistortion
+      || previous.simpleMode !== settings.simpleMode) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);
     }));
@@ -4047,6 +4107,9 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'open-settings': openSettings(w); break;
     case 'tab:select': activate(w, p.id); break;
     case 'tab:close': closeTab(w, p.id); break;
+    case 'workspaces:save': w.win.webContents.send('workspace-result', saveWorkspace(w, p.name)); break;
+    case 'workspaces:open': w.win.webContents.send('workspace-result', openWorkspace(w, p.id)); break;
+    case 'workspaces:delete': w.win.webContents.send('workspace-result', deleteWorkspace(p.id)); break;
     case 'split:start': startSplit(w, p.tabIds); break;
     case 'split:exit': exitSplit(w); break;
     case 'split:picker': setSplitPickerOpen(w, !!p.open); break;

@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('browser', {
   onFindClose: (callback) => ipcRenderer.on('find:close', () => callback()),
   onFindResult: (callback) => ipcRenderer.on('find-result', (_event, result) => callback(result)),
   onOpenSplitPicker: (callback) => ipcRenderer.on('open-split-picker', () => callback()),
+  onOpenTabSearch: (callback) => ipcRenderer.on('open-tab-search', () => callback()),
+  onOpenWorkspaces: (callback) => ipcRenderer.on('open-workspaces', () => callback()),
+  onWorkspaceResult: (callback) => ipcRenderer.on('workspace-result', (_event, result) => callback(result)),
   downloads: {
     onState: (callback) => ipcRenderer.on('downloads-state', (_event, state) => callback(state)),
     send: (name, payload) => ipcRenderer.send('downloads-command', name, payload),

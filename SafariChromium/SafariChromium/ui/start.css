@@ -196,6 +196,18 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
 .pinned-extension { width: 44px; height: 44px; display: grid; place-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .pinned-extension:hover, .pinned-extension:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
 .pinned-extension img { width: 100%; height: 100%; object-fit: contain; }
+body.simple-mode { font-size: 18px; }
+body.simple-mode .start-page { width: min(1040px, calc(100% - 48px)); padding-top: 40px; }
+body.simple-mode .brand { font-size: 18px; }
+body.simple-mode .brand img { width: 38px; height: 38px; }
+body.simple-mode .search { height: 68px; }
+body.simple-mode .search input { font-size: 19px; }
+body.simple-mode .lucky-search,
+body.simple-mode .favorite-add,
+body.simple-mode .dialog-secondary,
+body.simple-mode .dialog-primary { min-height: 42px; font-size: 14px; }
+body.simple-mode .favorite-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+body.simple-mode .favorite-card { min-height: 132px; }
 .pinned-extension-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .pinned-extension-status[hidden] { display: none; }
 .favorites { padding-top: 20px; border-top: 1px solid var(--line); }
