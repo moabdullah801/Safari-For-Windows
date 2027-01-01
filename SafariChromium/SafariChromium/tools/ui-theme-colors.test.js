@@ -1,6 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { applyUiColors } = require('../ui-theme-colors');
+
+test('loads the shared theme helper from each UI page', () => {
+  const appDirectory = path.resolve(__dirname, '..');
+  for (const page of ['index.html', 'start.html', 'settings.html']) {
+    const html = fs.readFileSync(path.join(appDirectory, 'ui', page), 'utf8');
+    assert.match(html, /<script src="\.\.\/ui-theme-colors\.js"><\/script>/);
+    assert.ok(fs.existsSync(path.join(appDirectory, 'ui', '..', 'ui-theme-colors.js')));
+  }
+});
 
 test('allows theme CSS to provide default colors while preserving custom colors', () => {
   const values = new Map([
