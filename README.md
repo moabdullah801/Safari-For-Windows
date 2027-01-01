@@ -3,8 +3,8 @@
 **A privacy-focused browser for Windows and Linux, powered by Chromium and Electron.**
 
 Wumbu provides a modern browsing experience with its own branding and interface, while using Chromium for web compatibility and performance.
-See the [v1.0.9 changelog](./CHANGELOG.md) for this release's highlights.
-Learn how to use the [advanced UI customization features](./CUSTOMIZATION.md), including custom CSS and Start Page HTML.
+See the [v1.0.10 changelog](./CHANGELOG.md) for this release's highlights.
+Learn how to use the [advanced UI customization features](./CUSTOMIZATION.md), including unrestricted CSS, HTML, and JavaScript.
 
 ## ✨ Features
 
@@ -20,7 +20,7 @@ Learn how to use the [advanced UI customization features](./CUSTOMIZATION.md), i
 - **Experimental Widevine** – Opt in under Settings → Advanced to enable Castlabs ECS and the Google CDM component updater. Current ECS 46 alpha integration targets UAT/development; production VMP signing and streaming-service support are not guaranteed.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Profiles and continuity** – Separate local profiles and passphrase-encrypted profile backups.
-- **Appearance** – Themes, toolbar customization, Liquid Glass, per-element interface colors, Start Page sizing, and local CSS plus safe HTML snippets for Wumbu’s own UI. Default interface colors follow the selected light/dark theme; custom colors override them. Website pages are not restyled by these options; core Wumbu markup remains app-managed.
+- **Appearance** – Themes, toolbar customization, Liquid Glass, per-element interface colors, Start Page sizing, and unrestricted custom CSS, HTML, and JavaScript for Wumbu’s own UI. Custom scripts and external resources are enabled; use only code you trust. Website pages are not restyled by these options.
 - **Web compatibility** – The default User-Agent omits Wumbu and Electron product tokens; Chromium client hints remain enabled.
 - **Windows and Linux packages** – Windows installer/portable builds and Linux AppImage/`.deb` builds.
 

@@ -1,16 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateCustomCss, validateCustomHtml } = require('../ui-customization');
+const {
+  validateCustomCss,
+  validateCustomHtml,
+  validateCustomJs,
+} = require('../ui-customization');
 
-test('allows local style rules and rejects external resources or malformed braces', () => {
+test('accepts unrestricted string customizations without a size cap', () => {
   assert.deepEqual(validateCustomCss('.tab { border-radius: 12px; }'), {
     ok: true,
     value: '.tab { border-radius: 12px; }',
   });
-  assert.equal(validateCustomCss('@import url(https://example.com/a.css)').ok, false);
-  assert.equal(validateCustomCss('.tab { color: red;').ok, false);
-  assert.equal(validateCustomCss('.tab { background: url(https://example.com/a.png); }').ok, false);
-  assert.equal(validateCustomCss('.tab { background: u\\72l(https://example.com/a.png); }').ok, false);
-  assert.equal(validateCustomHtml('<p>Welcome</p>').ok, true);
-  assert.equal(validateCustomHtml('x'.repeat(12001)).ok, false);
+  const largeValue = 'x'.repeat(12001);
+  assert.equal(validateCustomCss(`@import url(https://example.com/${largeValue});`).ok, true);
+  assert.equal(validateCustomHtml(`<script>${largeValue}</script>`).ok, true);
+  assert.equal(validateCustomJs(`fetch('https://example.com/${largeValue}')`).ok, true);
+  assert.equal(validateCustomCss(null).ok, false);
+  assert.equal(validateCustomHtml(null).ok, false);
+  assert.equal(validateCustomJs(null).ok, false);
 });

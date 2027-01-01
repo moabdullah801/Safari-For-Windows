@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: blob: file:; style-src * 'unsafe-inline' data: blob: file:; font-src * data: blob: file:; script-src 'self'; connect-src 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wumbu Settings</title>
   <link rel="stylesheet" href="settings.css">
@@ -54,11 +54,13 @@
       <label class="custom-css-label" for="custom-ui-css">Custom CSS</label>
       <textarea id="custom-ui-css" data-setting="customUiCss" rows="8" spellcheck="false"
         placeholder=".tab { border-radius: 12px; }" aria-describedby="custom-ui-css-note"></textarea>
-      <p id="custom-ui-css-note" class="section-note">CSS is limited to Wumbu’s own interface. External resources and imports are blocked. Core app markup remains managed so built-in controls continue working. Reset with an empty editor.</p>
+      <p id="custom-ui-css-note" class="section-note">CSS, HTML, and JavaScript have no Wumbu-imposed size limit. Custom CSS can alter Wumbu’s interface; custom HTML and JavaScript run on the Start Page and can interact with its browser features. External resources may contact other sites. Use only code you trust. Clear an editor to reset that customization.</p>
       <label class="custom-css-label" for="custom-ui-html">Custom Start Page HTML</label>
       <textarea id="custom-ui-html" data-setting="customUiHtml" rows="6" spellcheck="false"
         placeholder="<p class=&quot;my-note&quot;>Welcome back!</p>"></textarea>
-      <p class="section-note">Safe text and layout tags only; scripts, links, forms, and embedded content are removed. CSS can style this content.</p>
+      <label class="custom-css-label" for="custom-ui-js">Custom JavaScript</label>
+      <textarea id="custom-ui-js" data-setting="customUiJs" rows="8" spellcheck="false"
+        placeholder="console.log('Wumbu Start Page is ready');"></textarea>
     </section>
 
     <section class="settings-section" data-settings-panel="theme" hidden>

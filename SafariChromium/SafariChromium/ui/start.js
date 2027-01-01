@@ -35,40 +35,35 @@
     ['uiAccentColor', '--accent'],
     ['uiBorderColor', '--line'],
   ]);
-  const customCss = query.get('customUiCss');
-  if (customCss && customCss.length <= 12000 && !/@import\b|url\s*\(|expression\s*\(|-moz-binding|behavior\s*:/i.test(customCss)) {
+  const activateCustomScripts = (root) => {
+    for (const existingScript of root.querySelectorAll('script')) {
+      const activeScript = document.createElement('script');
+      for (const attribute of existingScript.attributes) {
+        activeScript.setAttribute(attribute.name, attribute.value);
+      }
+      activeScript.textContent = existingScript.textContent;
+      existingScript.replaceWith(activeScript);
+    }
+  };
+  window.startPageCustomization.load().then((result) => {
+    if (!result.ok) throw new Error(result.error || 'Could not load custom UI settings.');
     const style = document.createElement('style');
-    style.textContent = customCss;
+    style.textContent = result.customUiCss;
     document.head.append(style);
-  }
-  const customHtml = query.get('customUiHtml') || '';
-  if (customHtml && customHtml.length <= 12000) {
-    const target = document.getElementById('custom-ui-html');
-    const parsed = new DOMParser().parseFromString(customHtml, 'text/html');
-    const allowed = new Set(['div', 'section', 'span', 'p', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'br', 'hr', 'blockquote', 'code']);
-    const blocked = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button', 'img', 'video', 'audio', 'link', 'meta', 'base']);
-    const copySafeNode = (node, parent, depth = 0) => {
-      if (depth > 32) return;
-      if (node.nodeType === Node.TEXT_NODE) {
-        parent.append(document.createTextNode(node.nodeValue));
-        return;
-      }
-      if (node.nodeType !== Node.ELEMENT_NODE) return;
-      const tag = node.tagName.toLowerCase();
-      if (blocked.has(tag)) return;
-      const element = allowed.has(tag) ? document.createElement(tag) : null;
-      if (element && node.hasAttribute('class')) {
-        const classes = node.getAttribute('class').split(/\s+/).filter((name) => /^[\w-]{1,40}$/.test(name));
-        if (classes.length) element.classList.add(...classes);
-      }
-      if (element && node.hasAttribute('title')) element.title = node.getAttribute('title').slice(0, 200);
-      const destination = element || parent;
-      for (const child of node.childNodes) copySafeNode(child, destination, depth + 1);
-      if (element) parent.append(element);
-    };
-    for (const child of parsed.body.childNodes) copySafeNode(child, target);
-    target.hidden = !target.childNodes.length;
-  }
+
+    const customContent = document.getElementById('custom-ui-html');
+    customContent.innerHTML = result.customUiHtml;
+    customContent.hidden = !result.customUiHtml;
+    activateCustomScripts(customContent);
+
+    if (result.customUiJs) {
+      const script = document.createElement('script');
+      script.textContent = result.customUiJs;
+      document.body.append(script);
+    }
+  }).catch((error) => {
+    console.error('Could not apply custom Start Page code:', error);
+  });
   document.body.style.zoom = `${Number.isInteger(uiScale) && uiScale >= 80 && uiScale <= 120 ? uiScale : 100}%`;
   document.body.dataset.startBackground = ['aurora', 'ocean', 'sunset', 'forest', 'midnight', 'custom-color'].includes(background)
     ? background

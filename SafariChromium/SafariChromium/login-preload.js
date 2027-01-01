@@ -21,6 +21,10 @@ contextBridge.exposeInMainWorld('startPageLocale', {
   load: () => ipcRenderer.invoke('ui:locale'),
 });
 
+contextBridge.exposeInMainWorld('startPageCustomization', {
+  load: () => ipcRenderer.invoke('startpage:customization'),
+});
+
 contextBridge.exposeInMainWorld('startPageTabs', {
   openMany: (urls) => ipcRenderer.invoke('startpage:open-many-tabs', urls),
 });

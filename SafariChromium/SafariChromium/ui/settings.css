@@ -58,7 +58,7 @@ select { min-width: 190px; }
 .custom-color-grid label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
 .custom-color-grid input[type="color"] { width: 48px; min-width: 48px; min-height: 34px; padding: 3px; }
 .custom-css-label { display: block; margin-top: 16px; font-size: 13px; font-weight: 600; }
-#custom-ui-css { width: 100%; min-height: 160px; margin-top: 8px; padding: 10px; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+#custom-ui-css, #custom-ui-html, #custom-ui-js { width: 100%; min-height: 160px; margin-top: 8px; padding: 10px; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 #start-page-background-image { width: min(380px, 55%); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #start-page-color-row[hidden] { display: none; }
 .toggle-row { border-top: 1px solid var(--line); }

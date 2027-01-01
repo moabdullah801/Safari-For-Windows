@@ -1,9 +1,10 @@
 # Advanced Wumbu UI customization
 
-Wumbu lets you personalize its own interface with built-in appearance controls,
-custom CSS, and a small block of custom HTML for the Start Page. These options
-are in **Settings → Theme → Wumbu interface customization**. They do not change
-the appearance of websites you visit.
+Wumbu lets you personalize its interface with built-in appearance controls,
+custom CSS, unrestricted Start Page HTML, and JavaScript. Find these editors in
+**Settings → Theme → Wumbu interface customization**. Custom CSS can style
+Wumbu's toolbar and UI; custom HTML and JavaScript run on the Start Page. These
+options do not change the appearance of websites you visit.
 
 ## Start with the built-in controls
 
@@ -29,15 +30,15 @@ a slightly softer hover:
 }
 ```
 
-CSS is limited to 12 KB. Imports, external resources such as `url(...)`, and
-executable CSS features are rejected. CSS changes only Wumbu's own UI; built-in
-markup is managed by the app so its controls keep working. To remove custom
-styles, clear the editor and save.
+There is no Wumbu-imposed size limit. CSS can use imports, external resources,
+and any CSS features supported by Chromium. Custom styles can change built-in UI
+elements and may interfere with their appearance or usability.
 
 ## Add custom Start Page HTML
 
-The **Custom Start Page HTML** editor adds a content block below the built-in
-Start Page. For example:
+The **Custom Start Page HTML** editor adds markup to the Start Page. It supports
+regular HTML, including scripts, links, forms, images, media, and embedded
+content. For example:
 
 ```html
 <section class="welcome-card">
@@ -66,14 +67,24 @@ Style your content by adding CSS that targets your class:
 }
 ```
 
-HTML is limited to 12 KB. Supported tags are `div`, `section`, `span`, `p`,
-`strong`, `em`, `b`, `i`, `small`, `h1`–`h4`, `ul`, `ol`, `li`, `br`, `hr`,
-`blockquote`, and `code`. Only `class` and `title` attributes are retained.
-Scripts, links, forms, buttons, images, media, and embedded content are not
-supported; do not rely on custom HTML for interactive controls or navigation.
+There is no Wumbu-imposed size limit. Add JavaScript in **Custom JavaScript**;
+it runs on the Start Page after its built-in UI initializes:
+
+```js
+document.querySelector('.welcome-card')?.addEventListener('click', () => {
+  console.log('Welcome to your customized Start Page!');
+});
+```
+
+External resources and scripts may connect to third-party services. Custom code
+runs with the Start Page's access to its browser UI and exposed Start Page
+features. Only use code you trust. Incorrect or hostile code can break the Start
+Page, interfere with browser controls, or contact external sites.
 
 ## Save and reset
 
-Color and CSS changes are previewed in Settings while you edit. Click **Save
-settings** to keep your changes. Clear the Custom CSS or Custom Start Page HTML
-editor to remove that customization, then save again.
+Color and CSS changes are previewed in Settings while you edit. Custom HTML and
+JavaScript take effect on the Start Page after you click **Save settings**.
+Clear any custom editor to remove its content, then save again. Wumbu imposes
+no per-editor data limit; very large customizations are still constrained by
+available memory and storage.

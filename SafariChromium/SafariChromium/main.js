@@ -141,6 +141,7 @@ const SETTINGS_DEFAULTS = {
   uiScale: 100,
   customUiCss: '',
   customUiHtml: '',
+  customUiJs: '',
   startPageBackground: 'aurora',
   startPageBackgroundColor: '#f3f5f4',
   startPageBackgroundImage: '',
@@ -325,6 +326,7 @@ if (!UiCustomization.validateCustomCss(settings.customUiCss).ok) {
   settings.customUiCss = '';
 }
 if (!UiCustomization.validateCustomHtml(settings.customUiHtml).ok) settings.customUiHtml = '';
+if (!UiCustomization.validateCustomJs(settings.customUiJs).ok) settings.customUiJs = '';
 if (typeof settings.startPageBackgroundColor !== 'string' || !/^#[\da-f]{6}$/i.test(settings.startPageBackgroundColor)) {
   settings.startPageBackgroundColor = SETTINGS_DEFAULTS.startPageBackgroundColor;
 }
@@ -1310,8 +1312,6 @@ function loadTabURL(tab, url) {
         uiAccentColor: settings.uiAccentColor,
         uiBorderColor: settings.uiBorderColor,
         uiScale: settings.uiScale,
-        customUiCss: settings.customUiCss,
-        customUiHtml: settings.customUiHtml,
       },
     }).catch(() => {});
     return;
@@ -3999,6 +3999,16 @@ ipcMain.handle('startpage:search-suggestions', (event, value) => {
   return { ok: true, suggestions };
 });
 
+ipcMain.handle('startpage:customization', (event) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  return {
+    ok: true,
+    customUiCss: settings.customUiCss,
+    customUiHtml: settings.customUiHtml,
+    customUiJs: settings.customUiJs,
+  };
+});
+
 ipcMain.handle('startpage:feed', async (event, kind, region) => {
   if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   let url;
@@ -4267,6 +4277,9 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   const customHtml = Object.hasOwn(updates, 'customUiHtml')
     ? UiCustomization.validateCustomHtml(updates.customUiHtml) : null;
   if (customHtml && !customHtml.ok) return { ok: false, saved: false, error: customHtml.error };
+  const customJs = Object.hasOwn(updates, 'customUiJs')
+    ? UiCustomization.validateCustomJs(updates.customUiJs) : null;
+  if (customJs && !customJs.ok) return { ok: false, saved: false, error: customJs.error };
   let visibleToolbarButtons = settings.visibleToolbarButtons;
   if (Object.hasOwn(updates, 'startPageBackground')
       && !START_PAGE_BACKGROUNDS.has(updates.startPageBackground)) {
@@ -4351,6 +4364,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   if (Object.hasOwn(updates, 'uiScale')) settings.uiScale = updates.uiScale;
   if (customCss) settings.customUiCss = customCss.value;
   if (customHtml) settings.customUiHtml = customHtml.value;
+  if (customJs) settings.customUiJs = customJs.value;
   if (Object.hasOwn(updates, 'sitePermissions')) settings.sitePermissions = normalizeSitePermissions(updates.sitePermissions);
   for (const key of ['startPageImageWidth', 'startPageImageHeight', 'startPageImageZoom', 'glassTransparency', 'glassDistortion']) {
     if (Object.hasOwn(updates, key)) settings[key] = updates[key];
@@ -4426,6 +4440,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
       || previous.uiScale !== settings.uiScale
       || previous.customUiCss !== settings.customUiCss
       || previous.customUiHtml !== settings.customUiHtml
+      || previous.customUiJs !== settings.customUiJs
       || previous.simpleMode !== settings.simpleMode) {
     windows.forEach((browserWindow) => browserWindow.tabs.forEach((tab) => {
       if (tab.isStartPage && !tab.hibernated && tab.view) loadTabURL(tab, HOME_PAGE);

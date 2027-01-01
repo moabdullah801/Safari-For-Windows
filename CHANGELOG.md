@@ -1,5 +1,14 @@
 # Changelog
 
+## Wumbu v1.0.10 — Customization Unlocked
+
+### Advanced UI customization
+
+- Added custom JavaScript alongside custom CSS and HTML.
+- Removed Wumbu-imposed size caps and enabled external resources for custom UI code.
+- Added a tutorial for styling and extending the Wumbu interface and Start Page.
+- Custom code runs on the Start Page and can interact with its browser features. Use only code you trust.
+
 ## Wumbu v1.0.9 — AI Choice & Media Ready
 
 ### AI assistant
