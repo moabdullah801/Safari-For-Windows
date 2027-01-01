@@ -1,5 +1,16 @@
 # Changelog
 
+## Wumbu v1.0.9 — AI Choice & Media Ready
+
+### AI assistant
+
+- Added Google Gemini, Mistral, Groq, and DeepSeek alongside OpenAI and Anthropic.
+- Added local Ollama support without an API key. Cloud providers continue to require their own API keys.
+
+### Media
+
+- Enabled the toolbar media player by default for new and existing profiles. The setting remains user-controllable.
+
 ## Wumbu v1.0.8 — Site Permissions & Language
 
 ### Pop-up permissions

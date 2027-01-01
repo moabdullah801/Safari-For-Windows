@@ -1,7 +1,7 @@
 {
   "name": "wumbu-browser",
   "productName": "Wumbu",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Wumbu privacy browser built on Chromium (Electron)",
   "main": "main.js",
   "author": "",
