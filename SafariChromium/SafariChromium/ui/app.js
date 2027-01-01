@@ -43,16 +43,14 @@
     const root = document.documentElement;
     const scale = Number.isInteger(ui.uiScale) && ui.uiScale >= 80 && ui.uiScale <= 120 ? ui.uiScale : 100;
     root.style.zoom = `${scale}%`;
-    for (const [setting, variable] of [
+    window.WumbuThemeColors.applyUiColors(root, ui, [
       ['uiBarColor', '--bar'],
       ['uiSurfaceColor', '--field'],
       ['uiTextColor', '--text'],
       ['uiMutedColor', '--muted'],
       ['uiAccentColor', '--accent'],
       ['uiBorderColor', '--border'],
-    ]) {
-      if (/^#[\da-f]{6}$/i.test(ui[setting] || '')) root.style.setProperty(variable, ui[setting]);
-    }
+    ]);
     let style = document.getElementById('custom-ui-css');
     if (!style) {
       style = document.createElement('style');

@@ -16,7 +16,8 @@ Wumbu provides a modern browsing experience with its own branding and interface,
 - **Experimental Widevine** – Opt in under Settings → Advanced to enable Castlabs ECS and the Google CDM component updater. Current ECS 46 alpha integration targets UAT/development; production VMP signing and streaming-service support are not guaranteed.
 - **Password manager** – Save/update prompts, user-initiated autofill, and a secure password generator.
 - **Profiles and continuity** – Separate local profiles and passphrase-encrypted profile backups.
-- **Appearance** – Themes, toolbar customization, Liquid Glass, per-element interface colors, Start Page sizing, and local CSS plus safe HTML snippets for Wumbu’s own UI. Website pages are not restyled by these options; core Wumbu markup remains app-managed.
+- **Appearance** – Themes, toolbar customization, Liquid Glass, per-element interface colors, Start Page sizing, and local CSS plus safe HTML snippets for Wumbu’s own UI. Default interface colors follow the selected light/dark theme; custom colors override them. Website pages are not restyled by these options; core Wumbu markup remains app-managed.
+- **Web compatibility** – The default User-Agent omits Wumbu and Electron product tokens; Chromium client hints remain enabled.
 - **Windows and Linux packages** – Windows installer/portable builds and Linux AppImage/`.deb` builds.
 
 Tor, VPN routing, and full music-player controls are not included.

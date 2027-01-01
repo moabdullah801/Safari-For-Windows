@@ -303,16 +303,14 @@
 
   function applySettingsCustomization(ui) {
     const root = document.documentElement;
-    for (const [setting, variable] of [
+    window.WumbuThemeColors.applyUiColors(root, ui, [
       ['uiBarColor', '--page'],
       ['uiSurfaceColor', '--surface'],
       ['uiTextColor', '--ink'],
       ['uiMutedColor', '--muted'],
       ['uiAccentColor', '--accent'],
       ['uiBorderColor', '--line'],
-    ]) {
-      if (/^#[\da-f]{6}$/i.test(ui[setting] || '')) root.style.setProperty(variable, ui[setting]);
-    }
+    ]);
     document.body.style.zoom = `${Number.isInteger(ui.uiScale) ? ui.uiScale : 100}%`;
     let style = document.getElementById('custom-ui-css-preview');
     if (!style) {

@@ -2,7 +2,7 @@
 // Each window hosts its own Chromium tabs (WebContentsView), tab groups and
 // a privacy layer (tracker blocking, Do Not Track / GPC headers).
 const {
-  app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell, components,
+  app, BrowserWindow, WebContentsView, ipcMain, session, clipboard, Menu, dialog, safeStorage, shell, components, nativeTheme,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -18,6 +18,7 @@ const ProfileStore = require('./profile-store');
 const BlockedRequestStore = require('./blocked-request-store');
 const { generatePassword } = require('./password-utils');
 const { createSafeStorageAdapter } = require('./secure-storage');
+const { stripWumbuUserAgent } = require('./user-agent');
 const { requestAssistantResponse } = require('./ai-provider-client');
 const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
@@ -25,6 +26,7 @@ const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
 const UiCustomization = require('./ui-customization');
 const secureStorage = createSafeStorageAdapter(safeStorage, process.platform);
+app.userAgentFallback = stripWumbuUserAgent(app.userAgentFallback);
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
@@ -82,6 +84,17 @@ const DEFAULT_TOOLBAR_BUTTONS = [...TOOLBAR_BUTTONS];
 const START_PAGE_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const supportsAcrylicMaterial = process.platform === 'win32'
   && Number(os.release().split('.')[2]) >= 22621;
+function browserWindowBackgroundColor(isPrivate = false) {
+  if (supportsAcrylicMaterial && settings.liquidGlass) return '#00000000';
+  return isPrivate || isDarkTheme() ? '#1f1f24' : '#f6f6f6';
+}
+function popupBackgroundColor() {
+  if (supportsAcrylicMaterial && settings.liquidGlass) return '#00000000';
+  return isDarkTheme() ? '#171d20' : '#f3f5f4';
+}
+function isDarkTheme() {
+  return settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
+}
 const CHROME_STORE_USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 const execFileAsync = promisify(execFile);
 const HOME_PAGE = 'wumbu://newtab';
@@ -1248,9 +1261,7 @@ function createWindow({ isPrivate = false, url } = {}) {
     minHeight: 420,
     frame: false,
     icon: path.join(__dirname, 'assets', 'wumbu.ico'),
-    backgroundColor: supportsAcrylicMaterial && settings.liquidGlass
-      ? '#00000000'
-      : (isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6'),
+    backgroundColor: browserWindowBackgroundColor(isPrivate),
     ...(supportsAcrylicMaterial ? {
       transparent: true,
       backgroundMaterial: settings.liquidGlass ? 'acrylic' : 'none',
@@ -1928,6 +1939,21 @@ let settingsWindowOwner = null;
 let extensionWindow = null;
 let extensionWindowOwner = null;
 
+nativeTheme.on('updated', () => {
+  if (settings.theme !== 'system') return;
+  for (const browserWindow of windows) {
+    if (!browserWindow.win.isDestroyed()) {
+      browserWindow.win.setBackgroundColor(browserWindowBackgroundColor(browserWindow.isPrivate));
+    }
+  }
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.setBackgroundColor(popupBackgroundColor());
+  }
+  for (const assistant of aiAssistantWindows.values()) {
+    if (!assistant.isDestroyed()) assistant.setBackgroundColor(popupBackgroundColor());
+  }
+});
+
 function openAiAssistant(w) {
   if (!w || w.win.isDestroyed()) return;
   const existing = aiAssistantWindows.get(w);
@@ -1947,9 +1973,7 @@ function openAiAssistant(w) {
     parent: w.win,
     frame: false,
     show: false,
-    backgroundColor: supportsAcrylicMaterial && settings.liquidGlass
-      ? '#00000000'
-      : (settings.theme === 'dark' ? '#171d20' : '#f3f5f4'),
+    backgroundColor: popupBackgroundColor(),
     ...(supportsAcrylicMaterial ? {
       transparent: true,
       backgroundMaterial: settings.liquidGlass ? 'acrylic' : 'none',
@@ -2003,6 +2027,7 @@ function openSettings(w) {
     minWidth: 620,
     minHeight: 560,
     title: 'Wumbu Settings',
+    backgroundColor: popupBackgroundColor(),
     parent: w && !w.win.isDestroyed() ? w.win : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -2100,7 +2125,7 @@ function openDownloads(w) {
   const entry = { win, isPrivate, owner: w };
   const downloadWindowId = win.webContents.id;
   downloadWindows.set(downloadWindowId, entry);
-  win.setBackgroundColor(settings.theme === 'dark' ? '#171d20' : '#f3f5f4');
+  win.setBackgroundColor(popupBackgroundColor());
   win.setMenuBarVisibility(false);
   win.on('closed', () => downloadWindows.delete(downloadWindowId));
   win.webContents.on('did-finish-load', () => {
@@ -3903,9 +3928,19 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
     for (const browserWindow of windows) {
       if (browserWindow.win.isDestroyed()) continue;
       browserWindow.win.setBackgroundMaterial(settings.liquidGlass ? 'acrylic' : 'none');
-      browserWindow.win.setBackgroundColor(settings.liquidGlass
-        ? '#00000000'
-        : (browserWindow.isPrivate || settings.theme === 'dark' ? '#1f1f24' : '#f6f6f6'));
+    }
+  }
+  if (previous.theme !== settings.theme || previous.liquidGlass !== settings.liquidGlass) {
+    for (const browserWindow of windows) {
+      if (!browserWindow.win.isDestroyed()) {
+        browserWindow.win.setBackgroundColor(browserWindowBackgroundColor(browserWindow.isPrivate));
+      }
+    }
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.setBackgroundColor(popupBackgroundColor());
+    }
+    for (const assistant of aiAssistantWindows.values()) {
+      if (!assistant.isDestroyed()) assistant.setBackgroundColor(popupBackgroundColor());
     }
   }
   if (previous.adBlockEnabled && !settings.adBlockEnabled) {

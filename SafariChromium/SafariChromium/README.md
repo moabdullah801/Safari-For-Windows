@@ -22,6 +22,7 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 - **Extensions:** use the Extensions button to open a dedicated manager, browse the Chrome Web Store, load unpacked extensions, or remove them. Store pages use a Chrome-compatible user agent for browsing; direct one-click installation is not supported by Electron.
 - **Performance:** see current app RAM/CPU use, choose a best-effort RAM target, and hibernate idle background tabs. Recommended settings are based on detected RAM and logical CPU count.
 - **Advanced settings:** control Wumbu Ad Blocker, download scanning, privacy headers, Developer Tools, JavaScript, WebAssembly, and cookies.
+- **Web compatibility:** the default User-Agent omits Wumbu and Electron product tokens so sites receive a standard Chromium-style identification.
 - **Settings:** review and clear browsing history, configure startup tabs, toggle Wumbu Ad Blocker and JavaScript, control WebAssembly and hardware acceleration (restart required), and set the search engine and appearance.
 - **Print and save pages:** print with the toolbar button; choose Save Page As from the File or top-right menu to save a complete HTML page or a single-file MHTML copy.
 - **Updates:** installed Windows builds check GitHub Releases at startup and can check manually in Settings. Available updates ask before downloading; notices can be suppressed in Settings while checks continue.

@@ -11,17 +11,22 @@
   const imageZoom = Number(query.get('imageZoom'));
   const simpleMode = query.get('simpleMode') === 'true';
   if (theme !== 'system') document.documentElement.dataset.theme = theme;
-  for (const [parameter, variable] of [
+  const startPageColors = Object.fromEntries([
     ['uiBarColor', '--page'],
     ['uiSurfaceColor', '--surface'],
     ['uiTextColor', '--ink'],
     ['uiMutedColor', '--muted'],
     ['uiAccentColor', '--accent'],
     ['uiBorderColor', '--line'],
-  ]) {
-    const color = query.get(parameter);
-    if (/^#[\da-f]{6}$/i.test(color || '')) document.documentElement.style.setProperty(variable, color);
-  }
+  ].map(([parameter, variable]) => [parameter, query.get(parameter) || '']));
+  window.WumbuThemeColors.applyUiColors(document.documentElement, startPageColors, [
+    ['uiBarColor', '--page'],
+    ['uiSurfaceColor', '--surface'],
+    ['uiTextColor', '--ink'],
+    ['uiMutedColor', '--muted'],
+    ['uiAccentColor', '--accent'],
+    ['uiBorderColor', '--line'],
+  ]);
   const customCss = query.get('customUiCss');
   if (customCss && customCss.length <= 12000 && !/@import\b|url\s*\(|expression\s*\(|-moz-binding|behavior\s*:/i.test(customCss)) {
     const style = document.createElement('style');
