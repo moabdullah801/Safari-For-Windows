@@ -34,7 +34,7 @@
     visibleToolbarButtons: Object.keys(optionalToolbarButtons),
     downloads: [],
     workspaces: [],
-    musicPopupEnabled: false,
+    musicPopupEnabled: true,
   };
   let editingGroup = false; // don't rebuild the tab strip while a group is being renamed
   let draggingTabId = null;

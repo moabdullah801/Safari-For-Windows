@@ -36,6 +36,7 @@ const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
 const UiCustomization = require('./ui-customization');
+const { applyDefaultMusicPopupPreference } = require('./media-player-settings');
 const {
   MAX_FEED_BYTES,
   applyDefaultFeedPreferences,
@@ -150,7 +151,8 @@ const SETTINGS_DEFAULTS = {
   startPageTrendsEnabled: true,
   startPageFeedsDefaultsApplied: false,
   startPageTrendRegion: 'US',
-  musicPopupEnabled: false,
+  musicPopupEnabled: true,
+  musicPopupDefaultsApplied: false,
   language: 'en',
   liquidGlass: false,
   glassTransparency: 35,
@@ -411,6 +413,9 @@ function saveSettings() {
 
 if (applyDefaultFeedPreferences(settings)) {
   if (!saveSettings()) console.warn('Could not persist the default-on Start Page feed settings.');
+}
+if (applyDefaultMusicPopupPreference(settings)) {
+  if (!saveSettings()) console.warn('Could not persist the default-on media player setting.');
 }
 
 function saveSessionRecovery() {
@@ -3396,6 +3401,7 @@ ipcMain.handle('settings:get', async (event) => {
   const {
     extraExtensions: _directories,
     startPageFeedsDefaultsApplied: _feedsDefaults,
+    musicPopupDefaultsApplied: _musicPopupDefaults,
     ...publicSettings
   } = settings;
   return {
