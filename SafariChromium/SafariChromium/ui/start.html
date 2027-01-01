@@ -30,6 +30,7 @@
       <datalist id="search-suggestions"></datalist>
       <p class="search-suggestions-note">Search suggestions are based on your local browsing history.</p>
       <p id="search-suggestion-status" class="search-suggestion-status" role="status" hidden></p>
+      <button id="open-multiple-tabs" class="batch-tabs-trigger" type="button">Open multiple tabs</button>
       <div id="pinned-extensions" class="pinned-extensions" aria-label="Pinned extensions" hidden></div>
       <p id="pinned-extension-status" class="pinned-extension-status" role="status" hidden></p>
     </section>
@@ -60,6 +61,18 @@
       <div class="favorite-dialog-actions">
         <button id="favorite-cancel" class="dialog-secondary" type="button">Cancel</button>
         <button class="dialog-primary" type="submit">Add Favorite</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="batch-tabs-dialog" class="favorite-dialog">
+    <form id="batch-tabs-form">
+      <h2>Open multiple tabs</h2>
+      <label for="batch-tabs-urls">Website addresses <span>(one per line, up to 10)</span></label>
+      <textarea id="batch-tabs-urls" maxlength="20480" rows="8" required placeholder="example.com&#10;https://news.example.org"></textarea>
+      <p id="batch-tabs-error" class="favorite-error" role="alert" hidden></p>
+      <div class="favorite-dialog-actions">
+        <button id="batch-tabs-cancel" class="dialog-secondary" type="button">Cancel</button>
+        <button class="dialog-primary" type="submit">Open tabs</button>
       </div>
     </form>
   </dialog>

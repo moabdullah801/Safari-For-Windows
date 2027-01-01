@@ -4,7 +4,7 @@ A privacy-focused browser for Windows and Linux, built on Chromium using Electro
 
 ## What's included
 
-- **Wumbu start page:** persistent favorites you can add or remove, plus a search box. Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
+- **Wumbu start page:** persistent favorites you can add or remove, a search box, and a tool to open up to 10 website addresses at once (one per line). Google is the default search engine; Google, DuckDuckGo, and Bing can be selected in Settings.
 - **Game controls:** game sites can capture the mouse after a user gesture; press Escape to release it.
 - **Theme customization:** choose a Start Page background preset, custom color, or local wallpaper; adjust wallpaper display width, height, and zoom without changing the original file; enable Prism Warp Liquid Glass for both the toolbar and Start Page, then adjust its transparency and distortion; show or hide optional toolbar buttons.
 - **Connection failures:** when a website cannot load, Wumbu offers a retry and an offline game while you wait.

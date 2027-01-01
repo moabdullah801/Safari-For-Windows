@@ -80,7 +80,7 @@
     }
   }
 
-  $('assistant-close').addEventListener('click', () => window.close());
+  $('assistant-close').addEventListener('click', () => window.aiAssistant.close());
   $('assistant-settings').addEventListener('click', async () => {
     const result = await window.aiAssistant.openSettings();
     if (!result.ok) showStatus(result.error || 'Could not open Settings.', true);

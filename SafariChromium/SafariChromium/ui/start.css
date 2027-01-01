@@ -192,6 +192,8 @@ h1 { margin: 0 0 28px; font-family: Georgia, "Times New Roman", serif; font-size
 .search-suggestions-note { margin: 7px 0 -12px; color: var(--muted); font-size: 11px; }
 .search-suggestion-status { margin: 6px 0 -12px; color: var(--muted); font-size: 11px; }
 .search-suggestion-status[hidden] { display: none; }
+.batch-tabs-trigger { display: block; margin: 14px auto -4px; padding: 5px 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.batch-tabs-trigger:hover { text-decoration: underline; }
 .pinned-extensions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .pinned-extension { width: 44px; height: 44px; display: grid; place-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .pinned-extension:hover, .pinned-extension:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
@@ -288,6 +290,7 @@ body.simple-mode .favorite-card { min-height: 132px; }
 .favorite-dialog label { margin: 0 0 6px; font-size: 12px; font-weight: 650; }
 .favorite-dialog label span { color: var(--muted); font-weight: 400; }
 .favorite-dialog input { min-height: 38px; margin-bottom: 16px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; outline-color: var(--accent); }
+.favorite-dialog textarea { min-height: 150px; margin-bottom: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; outline-color: var(--accent); resize: vertical; }
 .favorite-error { margin: -4px 0 12px; color: #c33; font-size: 12px; }
 .favorite-error[hidden] { display: none; }
 .favorite-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }

@@ -8,4 +8,5 @@ contextBridge.exposeInMainWorld('aiAssistant', {
     ...(pageShareToken ? { pageShareToken } : {}),
   }),
   openSettings: () => ipcRenderer.invoke('ai-assistant:open-settings'),
+  close: () => ipcRenderer.send('ai-assistant:close'),
 });

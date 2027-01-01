@@ -17,12 +17,14 @@ const { extractCrxFile, inspectCrxFile } = require('./extension-package');
 const ProfileStore = require('./profile-store');
 const BlockedRequestStore = require('./blocked-request-store');
 const { generatePassword } = require('./password-utils');
+const { createSafeStorageAdapter } = require('./secure-storage');
 const { requestAssistantResponse } = require('./ai-provider-client');
 const WorkspaceStore = require('./workspace-store');
 const SessionRecovery = require('./session-recovery');
 const { isGitHubCodespacesHost } = require('./github-codespaces');
 const ParentalFilter = require('./parental-filter');
 const UiCustomization = require('./ui-customization');
+const secureStorage = createSafeStorageAdapter(safeStorage, process.platform);
 
 if (!process.argv.some((argument) => argument === '--user-data-dir' || argument.startsWith('--user-data-dir='))) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Safari'));
@@ -2176,31 +2178,28 @@ function parseCSV(text) {
   })).filter((entry) => loginOrigin(entry.url) && entry.username && entry.password);
 }
 
-function readPasswordVault() {
-  if (!isVaultEncryptionAvailable()) throw new Error('OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.');
+async function readPasswordVault() {
+  if (!await isVaultEncryptionAvailable()) throw new Error('OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.');
   if (!fs.existsSync(vaultFile)) return [];
-  return JSON.parse(safeStorage.decryptString(fs.readFileSync(vaultFile)));
+  return JSON.parse(await secureStorage.decrypt(fs.readFileSync(vaultFile)));
 }
 
-function writePasswordVault(entries) {
-  if (!isVaultEncryptionAvailable()) throw new Error('OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.');
+async function writePasswordVault(entries) {
+  if (!await isVaultEncryptionAvailable()) throw new Error('OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.');
   fs.mkdirSync(path.dirname(vaultFile), { recursive: true });
-  fs.writeFileSync(vaultFile, safeStorage.encryptString(JSON.stringify(entries)), { mode: 0o600 });
+  fs.writeFileSync(vaultFile, await secureStorage.encrypt(JSON.stringify(entries)), { mode: 0o600 });
 }
 
 function isVaultEncryptionAvailable() {
-  if (!safeStorage.isEncryptionAvailable()) return false;
-  if (process.platform !== 'linux') return true;
-  const backend = safe(() => safeStorage.getSelectedStorageBackend(), 'unknown');
-  return backend !== 'basic_text' && backend !== 'unknown';
+  return secureStorage.isAvailable();
 }
 
-function readAiAssistantConfig() {
+async function readAiAssistantConfig() {
   if (!fs.existsSync(aiAssistantConfigFile)) return null;
-  if (!isVaultEncryptionAvailable()) {
+  if (!await isVaultEncryptionAvailable()) {
     throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before using AI Assistant.');
   }
-  const config = JSON.parse(safeStorage.decryptString(fs.readFileSync(aiAssistantConfigFile)));
+  const config = JSON.parse(await secureStorage.decrypt(fs.readFileSync(aiAssistantConfigFile)));
   if (!config || !['openai', 'anthropic'].includes(config.provider)
       || typeof config.model !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model)
       || typeof config.apiKey !== 'string' || !config.apiKey || config.apiKey.length > 500
@@ -2210,14 +2209,14 @@ function readAiAssistantConfig() {
   return config;
 }
 
-function saveAiAssistantConfig(config) {
-  if (!isVaultEncryptionAvailable()) {
+async function saveAiAssistantConfig(config) {
+  if (!await isVaultEncryptionAvailable()) {
     throw new Error('OS-backed encryption is unavailable. Set up a system keychain or keyring before saving an AI API key.');
   }
   fs.mkdirSync(path.dirname(aiAssistantConfigFile), { recursive: true });
   fs.writeFileSync(
     aiAssistantConfigFile,
-    safeStorage.encryptString(JSON.stringify(config)),
+    await secureStorage.encrypt(JSON.stringify(config)),
     { mode: 0o600 },
   );
   if (process.platform !== 'win32') fs.chmodSync(aiAssistantConfigFile, 0o600);
@@ -2289,7 +2288,7 @@ function validateProfileBackup(data) {
   return { settings: backupSettings, bookmarks, favorites, history: importedHistory, passwords };
 }
 
-function writeImportedProfile(directory, backup) {
+async function writeImportedProfile(directory, backup) {
   fs.mkdirSync(directory, { recursive: false, mode: 0o700 });
   fs.writeFileSync(path.join(directory, 'settings.json'), JSON.stringify(backup.settings, null, 2), { mode: 0o600 });
   fs.writeFileSync(path.join(directory, 'bookmarks.json'), JSON.stringify(backup.bookmarks, null, 2), { mode: 0o600 });
@@ -2297,7 +2296,7 @@ function writeImportedProfile(directory, backup) {
   fs.writeFileSync(path.join(directory, 'history.json'), JSON.stringify(backup.history), { mode: 0o600 });
   fs.writeFileSync(
     path.join(directory, 'passwords.enc'),
-    safeStorage.encryptString(JSON.stringify(backup.passwords)),
+    await secureStorage.encrypt(JSON.stringify(backup.passwords)),
     { mode: 0o600 },
   );
 }
@@ -2314,19 +2313,19 @@ function loginOrigin(url) {
   }
 }
 
-function passwordsForTab(tab) {
+async function passwordsForTab(tab) {
   const origin = loginOrigin(tab && tab.url);
   if (!origin) return [];
   try {
-    return readPasswordVault().filter((entry) => loginOrigin(entry.url) === origin);
+    return (await readPasswordVault()).filter((entry) => loginOrigin(entry.url) === origin);
   } catch (err) {
     console.warn('Could not read password vault:', err && err.message);
     return [];
   }
 }
 
-function fillPassword(tab, id) {
-  const entry = passwordsForTab(tab).find((item) => item.id === id);
+async function fillPassword(tab, id) {
+  const entry = (await passwordsForTab(tab)).find((item) => item.id === id);
   if (!entry || !tab || tab.view.webContents.isDestroyed()) return;
   const payload = JSON.stringify({ username: entry.username, password: entry.password });
   const script = `(() => {
@@ -2373,8 +2372,8 @@ function fillGeneratedPassword(w, tab, bounds) {
   }).catch((error) => console.warn('Could not fill generated password:', error.message));
 }
 
-function passwordMenuTemplate(w, tab, { passwordField = false, bounds = {} } = {}) {
-  const matches = passwordsForTab(tab);
+async function passwordMenuTemplate(w, tab, { passwordField = false, bounds = {} } = {}) {
+  const matches = await passwordsForTab(tab);
   return [
     ...(matches.length
       ? matches.map((entry) => ({
@@ -2392,23 +2391,25 @@ function passwordMenuTemplate(w, tab, { passwordField = false, bounds = {} } = {
   ];
 }
 
-function showPasswordsMenu(w, x, y) {
+async function showPasswordsMenu(w, x, y) {
   const tab = activeTab(w);
   if (!tab) return;
-  Menu.buildFromTemplate(passwordMenuTemplate(w, tab)).popup({
+  Menu.buildFromTemplate(await passwordMenuTemplate(w, tab)).popup({
     window: w.win,
     x: Math.round(x || 0),
     y: Math.round(y || 0),
   });
 }
 
-function showLoginPasswordMenu(w, tab, bounds = {}) {
-  if (!tab || activeTab(w) !== tab || (!bounds.isPasswordField && !passwordsForTab(tab).length)) return;
+async function showLoginPasswordMenu(w, tab, bounds = {}) {
+  if (!tab || activeTab(w) !== tab) return;
+  const matches = await passwordsForTab(tab);
+  if (!bounds.isPasswordField && !matches.length) return;
   const [width, height] = w.win.getContentSize();
   const viewBounds = tab.view.getBounds();
   const x = Math.max(0, Math.min(viewBounds.x + (Number(bounds.x) || 0), width - 220));
   const y = Math.max(viewBounds.y, Math.min(viewBounds.y + (Number(bounds.y) || 0), height - 80));
-  Menu.buildFromTemplate(passwordMenuTemplate(w, tab, {
+  Menu.buildFromTemplate(await passwordMenuTemplate(w, tab, {
     passwordField: bounds.isPasswordField,
     bounds,
   })).popup({ window: w.win, x, y });
@@ -2427,7 +2428,7 @@ async function offerPasswordSave(w, tab, submitted) {
 
   let entries;
   try {
-    entries = readPasswordVault();
+    entries = await readPasswordVault();
   } catch (error) {
     console.warn('Could not offer to save a password:', error.message);
     return;
@@ -2466,7 +2467,7 @@ async function offerPasswordSave(w, tab, submitted) {
       password: submitted.password,
     });
   }
-  writePasswordVault(entries);
+  await writePasswordVault(entries);
 }
 
 // ---------- state & menus ----------
@@ -3036,7 +3037,7 @@ function showExtensionsMenu(w, x, y) {
   });
 }
 
-ipcMain.handle('settings:get', (event) => {
+ipcMain.handle('settings:get', async (event) => {
   if (!isSettingsSender(event.sender)) return null;
   const { extraExtensions: _directories, ...publicSettings } = settings;
   return {
@@ -3053,7 +3054,7 @@ ipcMain.handle('settings:get', (event) => {
     hardwareInfo: { memoryGB: Math.round(os.totalmem() / (1024 ** 3) * 10) / 10, cpuCores: os.cpus().length },
     updateStatus,
     defaultBrowser: process.platform === 'win32' && isDefaultWebProtocol('http'),
-    secureStorageAvailable: isVaultEncryptionAvailable(),
+    secureStorageAvailable: await isVaultEncryptionAvailable(),
   };
 });
 
@@ -3128,10 +3129,10 @@ ipcMain.handle('parental:set-blocked-domains', async (event, { pin, domains } = 
   }
 });
 
-ipcMain.handle('settings:ai-config:get', (event) => {
+ipcMain.handle('settings:ai-config:get', async (event) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   try {
-    const config = readAiAssistantConfig();
+    const config = await readAiAssistantConfig();
     return {
       ok: true,
       configured: !!config,
@@ -3144,7 +3145,7 @@ ipcMain.handle('settings:ai-config:get', (event) => {
   }
 });
 
-ipcMain.handle('settings:ai-config:save', (event, values = {}) => {
+ipcMain.handle('settings:ai-config:save', async (event, values = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   if (!values || typeof values !== 'object' || Array.isArray(values)) {
     return { ok: false, error: 'The AI configuration is invalid.' };
@@ -3158,10 +3159,10 @@ ipcMain.handle('settings:ai-config:save', (event, values = {}) => {
     return { ok: false, error: 'The API key is invalid.' };
   }
   try {
-    const existing = readAiAssistantConfig();
+    const existing = await readAiAssistantConfig();
     const apiKey = suppliedKey || (existing && existing.apiKey);
     if (!apiKey) return { ok: false, error: 'Enter an API key to configure AI Assistant.' };
-    saveAiAssistantConfig({ provider, model, apiKey });
+    await saveAiAssistantConfig({ provider, model, apiKey });
     return { ok: true, configured: true, provider, model };
   } catch (error) {
     console.error('Could not save AI Assistant configuration:', error.message);
@@ -3187,10 +3188,10 @@ ipcMain.handle('settings:ai-config:clear', (event) => {
   }
 });
 
-ipcMain.handle('ai-assistant:config', (event) => {
+ipcMain.handle('ai-assistant:config', async (event) => {
   if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   try {
-    const config = readAiAssistantConfig();
+    const config = await readAiAssistantConfig();
     return {
       ok: true,
       enabled: settings.aiAssistantEnabled,
@@ -3202,6 +3203,12 @@ ipcMain.handle('ai-assistant:config', (event) => {
     console.error('Could not load AI Assistant configuration:', error.message);
     return { ok: false, error: error.message };
   }
+});
+
+ipcMain.on('ai-assistant:close', (event) => {
+  if (!isAiAssistantSender(event.sender)) return;
+  const assistantWindow = BrowserWindow.fromWebContents(event.sender);
+  if (assistantWindow && !assistantWindow.isDestroyed()) assistantWindow.close();
 });
 
 ipcMain.handle('ai-assistant:open-settings', (event) => {
@@ -3216,7 +3223,7 @@ ipcMain.handle('ai-assistant:share-page', async (event) => {
   if (!isAiAssistantSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   if (!settings.aiAssistantEnabled) return { ok: false, error: 'Enable AI Assistant in Settings first.' };
   try {
-    if (!readAiAssistantConfig()) return { ok: false, error: 'Add an API key in Settings before sharing page content.' };
+    if (!await readAiAssistantConfig()) return { ok: false, error: 'Add an API key in Settings before sharing page content.' };
   } catch (error) {
     return { ok: false, error: error.message };
   }
@@ -3264,7 +3271,7 @@ ipcMain.handle('ai-assistant:chat', async (event, values = {}) => {
   if (!settings.aiAssistantEnabled) return { ok: false, error: 'Enable AI Assistant in Settings first.' };
   let config;
   try {
-    config = readAiAssistantConfig();
+    config = await readAiAssistantConfig();
   } catch (error) {
     console.error('Could not read AI Assistant configuration:', error.message);
     return { ok: false, error: error.message };
@@ -3445,7 +3452,7 @@ ipcMain.handle('profiles:switch', (event, id) => {
 
 ipcMain.handle('profiles:export', async (event, passphrase) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
-  if (!isVaultEncryptionAvailable()) {
+  if (!await isVaultEncryptionAvailable()) {
     return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain or keyring before exporting passwords.' };
   }
   try {
@@ -3462,7 +3469,7 @@ ipcMain.handle('profiles:export', async (event, passphrase) => {
       bookmarks,
       favorites,
       history,
-      passwords: readPasswordVault(),
+      passwords: await readPasswordVault(),
     };
     const encrypted = await ProfileStore.encryptBackup(data, passphrase);
     fs.writeFileSync(selection.filePath, encrypted, { mode: 0o600 });
@@ -3476,7 +3483,7 @@ ipcMain.handle('profiles:export', async (event, passphrase) => {
 ipcMain.handle('profiles:import', async (event, name, passphrase) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
   if (profileRegistryError) return { ok: false, error: profileRegistryError };
-  if (!isVaultEncryptionAvailable()) {
+  if (!await isVaultEncryptionAvailable()) {
     return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain or keyring before importing passwords.' };
   }
   let stagingDirectory = '';
@@ -3504,7 +3511,7 @@ ipcMain.handle('profiles:import', async (event, name, passphrase) => {
     fs.mkdirSync(profilesDirectory, { recursive: true });
     stagingDirectory = path.join(profilesDirectory, `.import-${id}`);
     fs.mkdirSync(stagingDirectory, { recursive: false, mode: 0o700 });
-    writeImportedProfile(stagingDirectory, backup);
+    await writeImportedProfile(stagingDirectory, backup);
     fs.renameSync(stagingDirectory, directory);
     stagingDirectory = '';
     importedDirectory = directory;
@@ -3597,6 +3604,22 @@ ipcMain.handle('startpage:search-suggestions', (event, value) => {
     if (suggestions.length >= 8) break;
   }
   return { ok: true, suggestions };
+});
+
+ipcMain.handle('startpage:open-many-tabs', (event, values) => {
+  if (!isStartPageSender(event.sender)) return { ok: false, error: 'Not allowed.' };
+  if (!Array.isArray(values) || values.length < 2 || values.length > 10
+      || values.some((value) => typeof value !== 'string' || value.length > 2048)) {
+    return { ok: false, error: 'Enter between 2 and 10 website addresses, one per line.' };
+  }
+  const urls = values.map(normalizeFavoriteURL);
+  if (urls.some((url) => !url)) {
+    return { ok: false, error: 'Every address must be a valid HTTP or HTTPS website.' };
+  }
+  const owner = [...windows].find((browserWindow) => browserWindow.tabs.some((tab) => tab.view?.webContents === event.sender));
+  if (!owner || owner.win.isDestroyed()) return { ok: false, error: 'No browser window is available.' };
+  urls.forEach((url, index) => createTab(owner, url, index === 0));
+  return { ok: true, opened: urls.length };
 });
 
 ipcMain.handle('favorites:add', (event, entry = {}) => {
@@ -3822,7 +3845,7 @@ ipcMain.handle('settings:save', async (event, updates = {}) => {
   }
   if (updates.aiAssistantEnabled === true) {
     try {
-      if (!readAiAssistantConfig()) {
+      if (!await readAiAssistantConfig()) {
         return { ok: false, saved: false, error: 'Save an AI provider and API key before enabling AI Assistant.' };
       }
     } catch (error) {
@@ -4118,10 +4141,10 @@ ipcMain.handle('extensions:open-store', (event) => {
     : { ok: false, error: 'No Wumbu window is available.' };
 });
 
-ipcMain.handle('passwords:list', (event) => {
+ipcMain.handle('passwords:list', async (event) => {
   if (!isSettingsSender(event.sender)) return [];
   try {
-    return readPasswordVault().map(({ id, name, url, username }) => ({ id, name, url, username }));
+    return (await readPasswordVault()).map(({ id, name, url, username }) => ({ id, name, url, username }));
   } catch (err) {
     return { error: err.message };
   }
@@ -4129,7 +4152,7 @@ ipcMain.handle('passwords:list', (event) => {
 
 ipcMain.handle('passwords:import', async (event) => {
   if (!isSettingsSender(event.sender)) return { ok: false, error: 'Not allowed.' };
-  if (!isVaultEncryptionAvailable()) return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.' };
+  if (!await isVaultEncryptionAvailable()) return { ok: false, error: 'OS-backed encryption is unavailable. Set up a system keychain/keyring to use the password vault.' };
   const owner = BrowserWindow.fromWebContents(event.sender);
   const selection = await dialog.showOpenDialog(owner, {
     title: 'Import passwords',
@@ -4140,17 +4163,17 @@ ipcMain.handle('passwords:import', async (event) => {
   try {
     const imported = parseCSV(fs.readFileSync(selection.filePaths[0], 'utf8'));
     if (!imported.length) return { ok: false, error: 'No supported password rows were found in that CSV.' };
-    const existing = readPasswordVault();
+    const existing = await readPasswordVault();
     const keys = new Set(existing.map((entry) => `${entry.url}\n${entry.username}`));
     const additions = imported.filter((entry) => !keys.has(`${entry.url}\n${entry.username}`));
-    writePasswordVault([...existing, ...additions]);
+    await writePasswordVault([...existing, ...additions]);
     return { ok: true, imported: additions.length, skipped: imported.length - additions.length };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 });
 
-ipcMain.handle('passwords:add', (event, entry = {}) => {
+ipcMain.handle('passwords:add', async (event, entry = {}) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   const url = String(entry.url || '').trim().slice(0, 2048);
   const username = String(entry.username || '').trim().slice(0, 512);
@@ -4164,7 +4187,7 @@ ipcMain.handle('passwords:add', (event, entry = {}) => {
     return { ok: false, error: 'Enter a secure HTTPS website URL (or localhost for development).' };
   }
   try {
-    const entries = readPasswordVault();
+    const entries = await readPasswordVault();
     const origin = loginOrigin(canonicalURL.href);
     const existing = entries.find((saved) => saved.username === username && loginOrigin(saved.url) === origin);
     if (existing) {
@@ -4173,17 +4196,17 @@ ipcMain.handle('passwords:add', (event, entry = {}) => {
     } else {
       entries.push({ id: crypto.randomUUID(), name: '', url: canonicalURL.href, username, password });
     }
-    writePasswordVault(entries);
+    await writePasswordVault(entries);
     return { ok: true, updated: !!existing };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 });
 
-ipcMain.handle('passwords:copy', (event, id) => {
+ipcMain.handle('passwords:copy', async (event, id) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   try {
-    const entry = readPasswordVault().find((item) => item.id === id);
+    const entry = (await readPasswordVault()).find((item) => item.id === id);
     if (!entry) return { ok: false };
     clipboard.writeText(entry.password);
     return { ok: true };
@@ -4192,10 +4215,10 @@ ipcMain.handle('passwords:copy', (event, id) => {
   }
 });
 
-ipcMain.handle('passwords:delete', (event, id) => {
+ipcMain.handle('passwords:delete', async (event, id) => {
   if (!isSettingsSender(event.sender)) return { ok: false };
   try {
-    writePasswordVault(readPasswordVault().filter((entry) => entry.id !== id));
+    await writePasswordVault((await readPasswordVault()).filter((entry) => entry.id !== id));
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -4207,7 +4230,9 @@ ipcMain.on('login-field-focus', (event, bounds) => {
   for (const w of windows) {
     const tab = w.tabs.find((item) => item.view.webContents === event.sender);
     if (tab && activeTab(w) === tab) {
-      showLoginPasswordMenu(w, tab, bounds);
+      showLoginPasswordMenu(w, tab, bounds).catch((error) => {
+        console.error('Could not show password suggestions:', error.message);
+      });
       return;
     }
   }
@@ -4266,7 +4291,11 @@ ipcMain.on('cmd', (event, name, p = {}) => {
     case 'tab:context-menu': showTabContextMenu(w, Number(p.id)); break;
     case 'tab:drop': dropTab(w, p.sourceId, p.targetId, p.groupId); break;
     case 'bookmark:toggle': toggleBookmark(w); break;
-    case 'passwords:menu': showPasswordsMenu(w, p.x, p.y); break;
+    case 'passwords:menu':
+      showPasswordsMenu(w, p.x, p.y).catch((error) => {
+        console.error('Could not show the password menu:', error.message);
+      });
+      break;
     case 'extensions:menu': showExtensionsMenu(w, p.x, p.y); break;
     case 'extensions:store': openExtensionStore(w); break;
     case 'open-downloads': openDownloads(w); break;

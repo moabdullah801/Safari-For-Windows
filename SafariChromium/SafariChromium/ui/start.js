@@ -183,6 +183,10 @@
   const nameInput = document.getElementById('favorite-name');
   const urlInput = document.getElementById('favorite-url');
   const error = document.getElementById('favorite-error');
+  const batchDialog = document.getElementById('batch-tabs-dialog');
+  const batchForm = document.getElementById('batch-tabs-form');
+  const batchUrls = document.getElementById('batch-tabs-urls');
+  const batchError = document.getElementById('batch-tabs-error');
 
   function showError(message) {
     error.textContent = message;
@@ -313,6 +317,38 @@
     nameInput.focus();
   });
   document.getElementById('favorite-cancel').addEventListener('click', () => dialog.close());
+  document.getElementById('open-multiple-tabs').addEventListener('click', () => {
+    batchForm.reset();
+    batchError.hidden = true;
+    batchDialog.showModal();
+    batchUrls.focus();
+  });
+  document.getElementById('batch-tabs-cancel').addEventListener('click', () => batchDialog.close());
+  batchDialog.addEventListener('click', (event) => {
+    if (event.target === batchDialog) batchDialog.close();
+  });
+  batchUrls.addEventListener('input', () => { batchError.hidden = true; });
+  batchForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = batchForm.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const urls = batchUrls.value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+      const result = await window.startPageTabs.openMany(urls);
+      if (!result.ok) {
+        batchError.textContent = result.error || 'Could not open those tabs.';
+        batchError.hidden = false;
+        return;
+      }
+      batchDialog.close();
+    } catch (requestError) {
+      console.error('Could not open multiple tabs:', requestError);
+      batchError.textContent = 'Could not open those tabs. Try again.';
+      batchError.hidden = false;
+    } finally {
+      submit.disabled = false;
+    }
+  });
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });
