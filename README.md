@@ -118,7 +118,7 @@ This creates AppImage and Debian packages in `dist`. GitHub Actions has separate
 - **Platforms:** Windows and Linux
 - **Framework:** Electron
 - **Engine:** Chromium
-- **Version:** 1.0.7
+- **Version:** 1.0.11
 - **Packaging:** electron-builder
 
 ## ⚖️ Credits & Licensing
