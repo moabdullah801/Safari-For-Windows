@@ -1,4 +1,4 @@
-# Advanced Wumbu UI customization
+# Advanced Wumbu UI customization (the custom code features are not available until january 31) 
 
 Wumbu lets you personalize its interface with built-in appearance controls,
 custom CSS, unrestricted Start Page HTML, and JavaScript. Find these editors in
